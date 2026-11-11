@@ -1,0 +1,133 @@
+import { useMemo, useState, useEffect } from "react";
+import { Truck, Plus, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { vehicleStats as mockStats } from "@/data/vehicles";
+import FilterSelect from "@/components/shipments/FilterSelect";
+import VehicleStats from "@/components/vehicles/VehicleStats";
+import VehicleCard from "@/components/vehicles/VehicleCard";
+import VehiclePagination from "@/components/vehicles/VehiclePagination";
+import api from "@/api/api"; // <-- 1. ADD
+
+const PAGE_SIZE = 12;
+const STATUSES = [["onroute", "On Route"], ["idle", "Idle"], ["maintenance", "Maintenance"], ["outofservice", "Out of Service"]];
+const hideLabel = "[&>span:first-child]:sr-only";
+
+export default function Vehicles() {
+  const [vehicles, setVehicles] = useState([]); // <-- 2. State banao
+  const [vehicleStats, setVehicleStats] = useState(mockStats);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [location, setLocation] = useState("all");
+  const [page, setPage] = useState(1);
+
+  // <-- 3. Backend se fetch
+  useEffect(() => {
+    const fetchVehicles = async () => {
+      try {
+        const res = await api.get("/vehicles");
+        console.log("VEHICLES API:", res.data);
+        const rawData = res.data.data?.vehicles || res.data.data || res.data.vehicles || res.data || [];
+        const dataArray = Array.isArray(rawData) ? rawData : [];
+        
+        const mapped = dataArray.map((v) => ({
+          ...v,
+          id: v.vehicleNumber || v.plate || v._id?.slice(-6) || v.id,
+          plate: v.vehicleNumber || v.plate || v.id,
+          type: v.type || v.vehicleType || "Truck",
+          status: (v.status || "idle").toLowerCase().replace(/\s+/g, ""),
+          from: typeof v.location === 'object' ? (v.location.city || "Delhi") : (v.currentLocation || v.from || "Delhi"),
+          driver: v.driver?.name || v.driverName || v.driver || "",
+        }));
+        console.log("MAPPED VEHICLES:", mapped);
+        setVehicles(mapped.length > 0 ? mapped : []);
+        if (res.data.stats) setVehicleStats(res.data.stats);
+      } catch (err) {
+        console.error("Vehicles fetch fail - mock dikhega", err);
+        try {
+          const { vehicles: mockVehicles, vehicleStats } = await import("@/data/vehicles");
+          setVehicles(mockVehicles);
+          setVehicleStats(vehicleStats);
+        } catch {}
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchVehicles();
+  }, []);
+
+  const unique = (key) => [...new Set(vehicles.map((v) => v[key]))].sort();
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return vehicles.filter(
+      (v) =>
+        (type === "all" || v.type === type) &&
+        (status === "all" || v.status === status) &&
+        (location === "all" || v.from === location) &&
+        (!q || [v.id, v.plate, v.type, v.driver ?? ""].some((x) => x.toLowerCase().includes(q)))
+    );
+  }, [vehicles, query, type, status, location]);
+
+  const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const reset = (setter) => (v) => { setter(v); setPage(1); };
+  const clear = () => { setQuery(""); setType("all"); setStatus("all"); setLocation("all"); setPage(1); };
+
+  if (loading) {
+    return <div className="p-6 text-center">Loading vehicles...</div>;
+  }
+
+  return (
+    <div className="space-y-5 p-4 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:flex">
+            <Truck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Vehicles</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Manage your fleet, track availability and maintenance status.</p>
+          </div>
+        </div>
+        <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Vehicle</Button>
+      </div>
+
+      <VehicleStats stats={vehicleStats} />
+
+      <Card className="grid grid-cols-2 items-center gap-3 p-4 md:grid-cols-3 xl:grid-cols-[minmax(200px,1.6fr)_repeat(3,minmax(0,1fr))_auto]">
+        <div className="relative col-span-2 md:col-span-3 xl:col-span-1">
+          <Search className="pointer-events-none absolute left-3 top- h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search vehicles" value={query} onChange={(e) => reset(setQuery)(e.target.value)} placeholder="Search by registration number, model, driver..." className="h-10 pl-9" />
+        </div>
+        <FilterSelect label="Vehicle type" className={hideLabel} value={type} onChange={reset(setType)}>
+          <option value="all">All Vehicle Types</option>
+          {unique("type").map((t) => <option key={t}>{t}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Status" className={hideLabel} value={status} onChange={reset(setStatus)}>
+          <option value="all">All Statuses</option>
+          {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Location" className={`col-span-2 md:col-span-1 ${hideLabel}`} value={location} onChange={reset(setLocation)}>
+          <option value="all">All Locations</option>
+          {unique("from").map((c) => <option key={c}>{c}</option>)}
+        </FilterSelect>
+        <button type="button" onClick={clear} className="col-span-2 text-sm font-medium text-primary hover:underline md:col-span-3 xl:col-span-1 xl:px-2">Clear Filters</button>
+      </Card>
+
+      {rows.length === 0 ? (
+        <Card className="px-5 py-10 text-center text-sm text-muted-foreground">No vehicles match these filters. Clear the filters or try another search.</Card>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+          {rows.map((v) => (
+            <li key={v.id || v._id}><VehicleCard vehicle={v} /></li>
+          ))}
+        </ul>
+      )}
+
+      <VehiclePagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+    </div>
+  );
+}
