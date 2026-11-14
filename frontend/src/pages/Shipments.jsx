@@ -202,7 +202,7 @@ export default function Shipments() {
         </Card>
 
         <div className="space-y-5">
-          <QuickActions />
+          <QuickActions onCreate={() => setShowCreate(true)} />
           <RecentShipments items={shipments.slice(0, 5)} />
         </div>
       </div>

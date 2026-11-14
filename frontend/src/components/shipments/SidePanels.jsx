@@ -10,12 +10,22 @@ const ACTIONS = [
   { label: "Add Driver", sub: "Onboard driver", icon: UserPlus, tone: "bg-purple-500/10 text-purple-600", to: "/drivers" },
 ];
 
-export function QuickActions() {
+export function QuickActions({ onCreate }) {
   return (
     <Card className="p-5">
       <h2 className="mb-4 text-base font-semibold">Quick Actions</h2>
       <div className="grid grid-cols-2 gap-3">
-        {ACTIONS.map((a) => (
+        {/* Create Shipment - Modal kholega, navigate nahi karega! */}
+        <button type="button" onClick={onCreate} className="flex flex-col gap-2 rounded-xl border p-3.5 text-left transition-colors hover:bg-muted/50">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600"><PackagePlus className="h-4 w-4" /></span>
+          <span>
+            <span className="block text-sm font-semibold">Create Shipment</span>
+            <span className="block text-xs text-muted-foreground">New delivery request</span>
+          </span>
+        </button>
+
+        {/* Baaki 3 - Navigate karenge */}
+        {ACTIONS.slice(1).map((a) => (
           <Link key={a.label} to={a.to} className="flex flex-col gap-2 rounded-xl border p-3.5 transition-colors hover:bg-muted/50">
             <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${a.tone}`}><a.icon className="h-4 w-4" aria-hidden="true" /></span>
             <span>
@@ -34,7 +44,7 @@ export function RecentShipments({ items }) {
     <Card>
       <div className="flex items-center justify-between px-5 py-4">
         <h2 className="text-base font-semibold">Recent Shipments</h2>
-        <button type="button" className="text-sm font-medium text-primary hover:underline">View all</button>
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="text-sm font-medium text-primary hover:underline">View all</button>
       </div>
       <ul className="divide-y border-t">
         {items.map((r) => (
