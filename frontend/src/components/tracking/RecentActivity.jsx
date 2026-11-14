@@ -18,10 +18,10 @@ export default function RecentActivity({ items }) {
       </div>
       <ul className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {items.map((a) => {
-          const Icon = ICONS[a.icon];
+          const Icon = ICONS[a.icon]|| Navigation2;
           return (
             <li key={a.id} className="flex items-start gap-3 rounded-xl border p-3.5">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${TONES[a.tone]}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${TONES[a.tone]||TONES.blue}`}>
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 text-xs">

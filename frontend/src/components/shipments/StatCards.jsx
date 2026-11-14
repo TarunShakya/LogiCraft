@@ -13,7 +13,7 @@ export default function StatCards({ stats }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       {stats.map((s) => {
-        const Icon = ICONS[s.key];
+        const Icon = ICONS[s.key] || Truck;
         return (
           <Card key={s.key} className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5">
             <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full sm:h-14 sm:w-14 ${TONES[s.tone]}`}>

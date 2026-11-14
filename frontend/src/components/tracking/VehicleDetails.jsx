@@ -16,7 +16,8 @@ function Row({ icon: Icon, label, children }) {
 
 export default function VehicleDetails({ vehicle }) {
   if (!vehicle) return null;
-  const initials = vehicle.driver.name.split(" ").map((n) => n[0]).join("");
+  const driverName = typeof vehicle.driver === 'string' ? vehicle.driver : (vehicle.driver?.name || 'Unassigned');
+const initials = driverName.split(" ").map((n) => n[0]).join("");
   return (
     <Card>
       <div className="flex items-center justify-between px-5 py-4">
@@ -45,7 +46,7 @@ export default function VehicleDetails({ vehicle }) {
             </div>
           </Row>
           <Row icon={MapPin} label="Current Location">
-            <p className="font-medium">{vehicle.coords ?? `${vehicle.position[0].toFixed(4)}° N, ${vehicle.position[1].toFixed(4)}° E`}</p>
+           <p className="font-medium">{vehicle.coords ?? (vehicle.position?.[0] != null ? `${vehicle.position[0].toFixed(4)}° N, ${vehicle.position[1].toFixed(4)}° E` : 'Delhi, India')}</p>
             <p className="text-xs text-muted-foreground">{vehicle.location}</p>
           </Row>
           <Row icon={Gauge} label="Current Speed"><span className="font-medium">{vehicle.speed} km/h</span></Row>
