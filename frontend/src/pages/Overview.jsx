@@ -12,7 +12,6 @@ import {
   FileText,
   MapPin,
   Users,
-  AlertTriangle,
 } from "lucide-react";
 import {
   AreaChart,
@@ -38,11 +37,7 @@ const trendData = [
 ];
 const getFleetData = (stats) => [
   { name: "Active", value: stats.totalShipments || 1, color: "#16A34A" },
-  {
-    name: "Idle",
-    value: Math.max(stats.totalVehicles - stats.totalShipments, 0),
-    color: "#3B82F6",
-  },
+  { name: "Idle", value: Math.max(stats.totalVehicles - stats.totalShipments, 0), color: "#3B82F6" },
   { name: "Maintenance", value: 0, color: "#F59E0B" },
   { name: "Out of Service", value: 0, color: "#EF4444" },
 ];
@@ -56,59 +51,47 @@ const getCurrentWeek = () => {
   const opts = { month: "short", day: "numeric", year: "numeric" };
   return `${monday.toLocaleDateString("en-US", opts)} - ${sunday.toLocaleDateString("en-US", opts)}`;
 };
+
 export default function Overview() {
   const { user } = useAuth();
-  // RBAC: Driver Create nahi kar sakta, Analytics nahi dekh sakta
   const canCreate = user?.role === 'admin' || user?.role === 'dispatcher';
   const canViewAnalytics = user?.role === 'admin' || user?.role === 'dispatcher';
-
-  const [dateRange, setDateRange] = useState("7")
-  const [showPicker, setShowPicker] = useState(false)
-  const [allShipments, setAllShipments] = useState([])
+  const [dateRange, setDateRange] = useState("7");
+  const [showPicker, setShowPicker] = useState(false);
+  const [allShipments, setAllShipments] = useState([]);
   const navigate = useNavigate();
-  const [stats, setStats] = useState({
-    totalVehicles: 128,
-    totalShipments: 246,
-    delayed: 12,
-    onTimeRate: 94.8,
-  });
+  const [stats, setStats] = useState({ totalVehicles: 128, totalShipments: 246, delayed: 12, onTimeRate: 94.8 });
   const [recent, setRecent] = useState([]);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const r2 = await api.get("/shipments")
-        const list = r2.data.data?.shipments || r2.data.data || []
-        if (Array.isArray(list)) {
-          setAllShipments(list)
-          setRecent(list.slice(0,5))
-        }
+        const r2 = await api.get("/shipments");
+        const list = r2.data.data?.shipments || r2.data.data || [];
+        if (Array.isArray(list)) { setAllShipments(list); setRecent(list.slice(0, 5)); }
       } catch (e) {}
-    }
-    load()
-  }, [])
+    };
+    load();
+  }, []);
 
   useEffect(() => {
-    if (allShipments.length === 0) return
-    if (dateRange === "all") {
-      setRecent(allShipments.slice(0,5))
-      return
-    }
-    const days = parseInt(dateRange)
-    const cutoff = new Date()
-    cutoff.setDate(cutoff.getDate() - days)
+    if (allShipments.length === 0) return;
+    if (dateRange === "all") { setRecent(allShipments.slice(0, 5)); return; }
+    const days = parseInt(dateRange);
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
     const filtered = allShipments.filter((s) => {
-      const created = new Date(s.createdAt || s.updatedAt)
-      return created >= cutoff
-    })
-    setRecent(filtered.slice(0,5))
+      const created = new Date(s.createdAt || s.updatedAt);
+      return created >= cutoff;
+    });
+    setRecent(filtered.slice(0, 5));
     setStats((prev) => ({
       ...prev,
       totalShipments: filtered.length,
       delayed: filtered.filter(s => s.status === 'pending').length,
       onTimeRate: filtered.length ? Math.round((filtered.filter(s => s.status === 'delivered').length / filtered.length) * 1000) / 10 : 0
-    }))
-  }, [dateRange, allShipments])
+    }));
+  }, [dateRange, allShipments]);
 
   useEffect(() => {
     const load = async () => {
@@ -132,86 +115,124 @@ export default function Overview() {
     };
     load();
   }, []);
+
   const fleetData = getFleetData(stats);
+
   return (
     <div className="space-y-4 sm:space-y-6 w-full max-w-full overflow-hidden">
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white truncate">
-            Good morning, {user?.name || 'Tarun'}!
-          </h1>
-          <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1 line-clamp-2">
-            Here&apos;s what&apos;s happening with your logistics operations today.
-          </p>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white truncate">Good morning, {user?.name || 'Tarun'}!</h1>
+          <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] mt-1 line-clamp-2">Here&apos;s what&apos;s happening with your logistics operations today.</p>
         </div>
-      <div className="relative">
-  <div onClick={() => setShowPicker(!showPicker)} className="flex items-center gap-2 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] dark:text-white rounded-lg px-3 sm:px-4 py-2 text-xs sm:text-sm shadow-sm shrink-0 w-fit cursor-pointer hover:bg-[#F8FAFC] dark:hover:bg-[#334155]">
-    <Calendar className="w-4 h-4 shrink-0" />
-    <span className="whitespace-nowrap text- sm:text-sm">
-      {dateRange === "7" ? "Last 7 days" : dateRange === "30" ? "Last 30 days" : dateRange === "90" ? "Last 90 days" : "All Time"} • {getCurrentWeek()}
-    </span>
-    <span className="text-">▼</span>
-  </div>
-  {showPicker && (
-    <div className="absolute right-0 top-full mt-2 w- bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg shadow-lg z-20 p-2">
-      {[
-        { label: "Last 7 days", value: "7" },
-        { label: "Last 30 days", value: "30" },
-        { label: "Last 90 days", value: "90" },
-        { label: "All Time", value: "all" },
-      ].map((opt) => (
-        <div key={opt.value} onClick={() => { setDateRange(opt.value); setShowPicker(false) }} className={`px-3 py-2 text-xs sm:text-sm rounded-lg cursor-pointer hover:bg-[#F1F5F9] dark:hover:bg-[#334155] ${dateRange === opt.value ? 'bg-[#DBEAFE] text-[#2563EB] font-medium' : 'dark:text-white'}`}>{opt.label}</div>
-      ))}
-    </div>
-  )}
-</div>
+        <div className="relative">
+          <div onClick={() => setShowPicker(!showPicker)} className="flex items-center gap-2 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] dark:text-white rounded-lg px-3 sm:px-4 py-2 text-xs sm:text-sm shadow-sm shrink-0 w-fit cursor-pointer hover:bg-[#F8FAFC] dark:hover:bg-[#334155]">
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span className="whitespace-nowrap text-xs sm:text-sm">{dateRange === "7" ? "Last 7 days" : dateRange === "30" ? "Last 30 days" : dateRange === "90" ? "Last 90 days" : "All Time"} • {getCurrentWeek()}</span>
+            <span>▼</span>
+          </div>
+          {showPicker && (
+            <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] rounded-lg shadow-lg z-20 p-2">
+              {[{ label: "Last 7 days", value: "7" }, { label: "Last 30 days", value: "30" }, { label: "Last 90 days", value: "90" }, { label: "All Time", value: "all" }].map((opt) => (
+                <div key={opt.value} onClick={() => { setDateRange(opt.value); setShowPicker(false) }} className={`px-3 py-2 text-xs sm:text-sm rounded-lg cursor-pointer hover:bg-[#F1F5F9] dark:hover:bg-[#334155] ${dateRange === opt.value ? 'bg-[#DBEAFE] text-[#2563EB] font-medium' : 'dark:text-white'}`}>{opt.label}</div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 sm:gap-6">
         <div className="xl:col-span-3 space-y-4 sm:space-y-6 min-w-0">
           <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DBEAFE] rounded-full flex items-center justify-center shrink-0"><Truck className="w-5 h-5 sm:w-6 sm:h-6 text-[#2563EB]" /></div><div className="min-w-0 flex-1"><div className="text- sm:text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Total Vehicles</div><div className="text-lg sm:text-xl font-bold">{stats.totalVehicles}</div><div className="text- sm:text-xs text-[#16A34A] mt-0.5 truncate">↑ +12% from last week</div></div></CardContent></Card>
-            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DCFCE7] rounded-full flex items-center justify-center shrink-0"><Package className="w-5 h-5 sm:w-6 sm:h-6 text-[#16A34A]" /></div><div className="min-w-0 flex-1"><div className="text- sm:text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Deliveries</div><div className="text-lg sm:text-xl font-bold">{stats.totalShipments}</div><div className="text- sm:text-xs text-[#16A34A] mt-0.5 truncate">↑ +8% from last week</div></div></CardContent></Card>
-            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#FEE2E2] rounded-full flex items-center justify-center shrink-0"><Clock className="w-5 h-5 sm:w-6 sm:h-6 text-[#EF4444]" /></div><div className="min-w-0 flex-1"><div className="text- sm:text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Delayed</div><div className="text-lg sm:text-xl font-bold">{stats.delayed}</div><div className="text- sm:text-xs text-[#EF4444] mt-0.5 truncate">↓ -32% from last week</div></div></CardContent></Card>
-            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DCFCE7] rounded-full flex items-center justify-center shrink-0"><CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 text-[#16A34A]" /></div><div className="min-w-0 flex-1"><div className="text- sm:text-xs text-[#64748B] dark:text-[#94A3B8] truncate">On-time Rate</div><div className="text-lg sm:text-xl font-bold">{stats.onTimeRate}%</div><div className="text- sm:text-xs text-[#16A34A] mt-0.5 truncate">↑ +2.4% from last week</div></div></CardContent></Card>
+            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DBEAFE] rounded-full flex items-center justify-center shrink-0"><Truck className="w-5 h-5 sm:w-6 sm:h-6 text-[#2563EB]" /></div><div className="min-w-0 flex-1"><div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Total Vehicles</div><div className="text-lg sm:text-xl font-bold">{stats.totalVehicles}</div><div className="text-xs text-[#16A34A] mt-0.5 truncate">↑ +12% from last week</div></div></CardContent></Card>
+            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DCFCE7] rounded-full flex items-center justify-center shrink-0"><Package className="w-5 h-5 sm:w-6 sm:h-6 text-[#16A34A]" /></div><div className="min-w-0 flex-1"><div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Deliveries</div><div className="text-lg sm:text-xl font-bold">{stats.totalShipments}</div><div className="text-xs text-[#16A34A] mt-0.5 truncate">↑ +8% from last week</div></div></CardContent></Card>
+            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#FEE2E2] rounded-full flex items-center justify-center shrink-0"><Clock className="w-5 h-5 sm:w-6 sm:h-6 text-[#EF4444]" /></div><div className="min-w-0 flex-1"><div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">Delayed</div><div className="text-lg sm:text-xl font-bold">{stats.delayed}</div><div className="text-xs text-[#EF4444] mt-0.5 truncate">↓ -32% from last week</div></div></CardContent></Card>
+            <Card className="min-w-0"><CardContent className="p-3 sm:p-5 flex gap-3 sm:gap-4"><div className="w-10 h-10 sm:w-12 sm:h-12 bg-[#DCFCE7] rounded-full flex items-center justify-center shrink-0"><CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 text-[#16A34A]" /></div><div className="min-w-0 flex-1"><div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">On-time Rate</div><div className="text-lg sm:text-xl font-bold">{stats.onTimeRate}%</div><div className="text-xs text-[#16A34A] mt-0.5 truncate">↑ +2.4% from last week</div></div></CardContent></Card>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             <Card className="lg:col-span-2 min-w-0 overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Deliveries Trend</CardTitle><div className="text- sm:text-xs border border-[#E2E8F0] dark:border-[#334155] rounded-full px-2 sm:px-3 py-1 bg-white dark:bg-[#0F172A]">Last 7 days</div></CardHeader>
-              <CardContent className="px-2 sm:px-6"><div className="w-full h- sm:h- lg:h-"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trendData} margin={{ top: 10, right: 5, left: -10, bottom: 0 }}><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 10 }} /><YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10 }} width={30} /><Tooltip contentStyle={{ borderRadius: "12px", fontSize: "11px" }} /><Area type="monotone" dataKey="value" stroke="#2563EB" strokeWidth={2.5} fill="#DBEAFE" fillOpacity={0.6} dot={{ r: 4, fill: "#2563EB", stroke: "#fff", strokeWidth: 2 }} /></AreaChart></ResponsiveContainer></div></CardContent>
+              <CardHeader className="flex flex-row items-center justify-between pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Deliveries Trend</CardTitle><div className="text-xs border border-[#E2E8F0] dark:border-[#334155] rounded-full px-2 sm:px-3 py-1 bg-white dark:bg-[#0F172A]">Last 7 days</div></CardHeader>
+              <CardContent className="px-2 sm:px-6">
+                <div className="w-full" style={{ height: 280, minWidth: 0 }}>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <AreaChart data={trendData} margin={{ top: 10, right: 5, left: -10, bottom: 0 }}>
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 10 }} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10 }} width={30} />
+                      <Tooltip contentStyle={{ borderRadius: "12px", fontSize: "11px" }} />
+                      <Area type="monotone" dataKey="value" stroke="#2563EB" strokeWidth={2.5} fill="#DBEAFE" fillOpacity={0.6} dot={{ r: 4, fill: "#2563EB", stroke: "#fff", strokeWidth: 2 }} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
             </Card>
+
             <Card className="min-w-0 overflow-hidden">
               <CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Live Fleet Map</CardTitle></CardHeader>
-              <CardContent className="px-4 sm:px-6"><div className="w-full h- sm:h- bg-[#E8F5E9] dark:bg-[#0F172A] rounded-xl relative overflow-hidden border border-[#E2E8F0] dark:border-[#334155]"><div className="absolute inset-0 flex items-center justify-center"><div className="text- sm:text- bg-white dark:bg-[#1E293B] px-3 py-1 rounded-full border shadow-sm">Delhi NCR - Live</div></div><div className="absolute top-[20%] left-[30%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse"></div><div className="absolute top-[35%] left-[60%] w-3 h-3 bg-[#2563EB] rounded-full border-2 border-white"></div><div className="absolute top-[55%] left-[25%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse"></div><div className="absolute top-[30%] left-[75%] w-3 h-3 bg-[#EF4444] rounded-full border-2 border-white"></div><div className="absolute top-[65%] left-[55%] w-3 h-3 bg-[#F59E0B] rounded-full border-2 border-white"></div><div className="absolute top-[12%] left-[50%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse"></div></div><div className="flex flex-wrap gap-2 sm:gap-3 mt-3 text- sm:text-"><span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#16A34A] rounded-full"></span>On Route ({stats.totalShipments})</span><span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#2563EB] rounded-full"></span>Idle ({stats.totalVehicles})</span><span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#F59E0B] rounded-full"></span>Maint (0)</span><span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#EF4444] rounded-full"></span>Delayed ({stats.delayed})</span></div></CardContent>
+              <CardContent className="px-4 sm:px-6">
+                <div className="w-full rounded-xl relative overflow-hidden border border-[#E2E8F0] dark:border-[#334155]" style={{ height: 220, minHeight: 220, background: "#E8F5E9" }}>
+                  <div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(#C8E6C9 1px, transparent 1px), linear-gradient(90deg, #C8E6C9 1px, transparent 1px)", backgroundSize: "30px 30px", opacity: 0.5 }} />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="text-xs bg-white dark:bg-[#1E293B] dark:text-white px-3 py-1 rounded-full border shadow-sm z-10">Delhi NCR - Live</div>
+                  </div>
+                  <div className="absolute top-[20%] left-[30%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
+                  <div className="absolute top-[35%] left-[60%] w-3 h-3 bg-[#2563EB] rounded-full border-2 border-white z-10"></div>
+                  <div className="absolute top-[55%] left-[25%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
+                  <div className="absolute top-[30%] left-[75%] w-3 h-3 bg-[#EF4444] rounded-full border-2 border-white z-10"></div>
+                  <div className="absolute top-[65%] left-[55%] w-3 h-3 bg-[#F59E0B] rounded-full border-2 border-white z-10"></div>
+                  <div className="absolute top-[12%] left-[50%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
+                </div>
+                <div className="flex flex-wrap gap-2 sm:gap-3 mt-3 text-xs">
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#16A34A] rounded-full"></span>On Route ({stats.totalShipments})</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#2563EB] rounded-full"></span>Idle ({stats.totalVehicles})</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#F59E0B] rounded-full"></span>Maint (0)</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#EF4444] rounded-full"></span>Delayed ({stats.delayed})</span>
+                </div>
+              </CardContent>
             </Card>
           </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             <Card className="lg:col-span-2 min-w-0 overflow-hidden">
               <CardHeader className="flex flex-row justify-between items-center pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Recent Shipments</CardTitle><span onClick={() => navigate("/shipments")} className="text-xs text-[#2563EB] cursor-pointer font-medium hover:underline">View All</span></CardHeader>
-              <CardContent className="px-0 sm:px-6"><div className="overflow-x-auto -mx-4 sm:mx-0"><div className="min-w- px-4 sm:px-0"><table className="w-full text-xs sm:text-sm"><thead><tr className="text- sm:text-xs text-[#64748B] bg-[#F8FAFC] dark:bg-[#0F172A] dark:text-[#94A3B8]"><th className="text-left py-2.5 px-3 rounded-l-lg">Tracking ID</th><th className="text-left">Origin</th><th className="text-left">Destination</th><th className="text-left">Status</th><th className="text-left rounded-r-lg">ETA</th></tr></thead><tbody>{recent.length === 0 ? (<tr><td colSpan="5" className="py-6 text-center text-[#64748B]">No shipments yet - Create one!</td></tr>) : (recent.map((s) => { const origin = typeof s.origin === "object" ? s.origin?.city : s.origin; const dest = typeof s.destination === "object" ? s.destination?.city : s.destination; const status = s.status || "pending"; const badgeColor = status === "delivered" ? "bg-[#DCFCE7] text-[#15803D]" : status === "in_transit" || status === "assigned" ? "bg-[#DBEAFE] text-[#1D4ED8]" : status === "cancelled" ? "bg-[#FEE2E2] text-[#DC2626]" : "bg-[#FEF3C7] text-[#D97706]"; return (<tr key={s._id} className="border-b border-[#F1F5F9] dark:border-[#334155]"><td className="py-3 px-3 font-medium">{s.trackingId || s._id?.slice(-6) || "LG-0000"}</td><td>{origin || "—"}</td><td>{dest || "—"}</td><td><Badge className={badgeColor}>{status}</Badge></td><td>{s.estimatedDelivery ? new Date(s.estimatedDelivery).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}</td></tr>); }))}</tbody></table></div></div></CardContent>
+              <CardContent className="px-0 sm:px-6"><div className="overflow-x-auto -mx-4 sm:mx-0"><div className="min-w- px-4 sm:px-0"><table className="w-full text-xs sm:text-sm"><thead><tr className="text-xs text-[#64748B] bg-[#F8FAFC] dark:bg-[#0F172A] dark:text-[#94A3B8]"><th className="text-left py-2.5 px-3 rounded-l-lg">Tracking ID</th><th className="text-left">Origin</th><th className="text-left">Destination</th><th className="text-left">Status</th><th className="text-left rounded-r-lg">ETA</th></tr></thead><tbody>{recent.length === 0 ? (<tr><td colSpan="5" className="py-6 text-center text-[#64748B]">No shipments yet - Create one!</td></tr>) : (recent.map((s) => { const origin = typeof s.origin === "object" ? s.origin?.city : s.origin; const dest = typeof s.destination === "object" ? s.destination?.city : s.destination; const status = s.status || "pending"; const badgeColor = status === "delivered" ? "bg-[#DCFCE7] text-[#15803D]" : status === "in_transit" || status === "assigned" ? "bg-[#DBEAFE] text-[#1D4ED8]" : status === "cancelled" ? "bg-[#FEE2E2] text-[#DC2626]" : "bg-[#FEF3C7] text-[#D97706]"; return (<tr key={s._id} className="border-b border-[#F1F5F9] dark:border-[#334155]"><td className="py-3 px-3 font-medium">{s.trackingId || s._id?.slice(-6) || "LG-0000"}</td><td>{origin || "—"}</td><td>{dest || "—"}</td><td><Badge className={badgeColor}>{status}</Badge></td><td>{s.estimatedDelivery ? new Date(s.estimatedDelivery).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}</td></tr>); }))}</tbody></table></div></div></CardContent>
             </Card>
-            <Card className="min-w-0"><CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Fleet Status</CardTitle></CardHeader><CardContent className="px-4 sm:px-6"><div className="flex justify-center"><div className="relative w- h- sm:w- sm:h-"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={fleetData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} dataKey="value" stroke="none">{fleetData.map((e, i) => (<Cell key={i} fill={e.color} />))}</Pie></PieChart></ResponsiveContainer><div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"><div className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-white">128</div><div className="text- sm:text- text-[#64748B] dark:text-[#94A3B8]">Total Vehicles</div></div></div></div><div className="mt-4 space-y-2 text-xs sm:text-sm"><div className="flex justify-between"><span className="flex items-center gap-2"><span className="w-2.5 h-2.5 bg-[#16A34A] rounded-full"></span>Active</span><span className="font-medium">102 (80%)</span></div></div></CardContent></Card>
+            <Card className="min-w-0">
+              <CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Fleet Status</CardTitle></CardHeader>
+              <CardContent className="px-4 sm:px-6">
+                <div className="flex justify-center">
+                  <div className="relative" style={{ width: 200, height: 200, minWidth: 200, minHeight: 200 }}>
+                    <PieChart width={200} height={200}>
+                      <Pie data={fleetData} cx="50%" cy="50%" innerRadius={48} outerRadius={72} dataKey="value" stroke="none">
+                        {fleetData.map((e, i) => (<Cell key={i} fill={e.color} />))}
+                      </Pie>
+                    </PieChart>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <div className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-white">128</div>
+                      <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">Total Vehicles</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 space-y-2 text-xs sm:text-sm"><div className="flex justify-between"><span className="flex items-center gap-2"><span className="w-2.5 h-2.5 bg-[#16A34A] rounded-full"></span>Active</span><span className="font-medium">102 (80%)</span></div></div>
+              </CardContent>
+            </Card>
           </div>
         </div>
+
         <div className="space-y-4 sm:space-y-6 min-w-0">
           <Card className="min-w-0">
             <CardHeader className="flex flex-row justify-between items-center pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Recent Activity</CardTitle><span onClick={() => navigate("/shipments")} className="text-xs text-[#2563EB] font-medium cursor-pointer hover:underline">View All</span></CardHeader>
             <CardContent className="space-y-3 sm:space-y-4 px-4 sm:px-6">
-              {recent.length === 0 ? (<div className="text- text-[#64748B] text-center py-4">No activity yet</div>) : (recent.slice(0, 6).map((s) => { const origin = typeof s.origin === "object" ? s.origin?.city : s.origin; const dest = typeof s.destination === "object" ? s.destination?.city : s.destination; const isDelivered = s.status === "delivered"; const isDelayed = s.status === "cancelled"; return (<div key={s._id} className="flex gap-2 sm:gap-3"><div className={`w-7 h-7 sm:w-8 sm:h-8 ${isDelivered ? "bg-[#DCFCE7]" : isDelayed ? "bg-[#FEE2E2]" : "bg-[#DBEAFE]"} rounded-full flex items-center justify-center shrink-0`}>{isDelivered ? (<CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#16A34A]" />) : isDelayed ? (<Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#EF4444]" />) : (<Package className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2563EB]" />)}</div><div className="flex-1 min-w-0"><div className="text- sm:text-xs font-medium truncate">{isDelivered ? `Shipment ${s.trackingId || "LG-0000"} delivered` : `Shipment ${s.trackingId || "LG-0000"} ${s.status}`}</div><div className="text- sm:text- text-[#64748B] dark:text-[#94A3B8] truncate">{origin} → {dest}</div></div><div className="text- text-[#94A3B8] shrink-0">{s.createdAt ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}</div></div>); }))}
+              {recent.length === 0 ? (<div className="text-xs text-[#64748B] text-center py-4">No activity yet</div>) : (recent.slice(0, 6).map((s) => { const origin = typeof s.origin === "object" ? s.origin?.city : s.origin; const dest = typeof s.destination === "object" ? s.destination?.city : s.destination; const isDelivered = s.status === "delivered"; const isDelayed = s.status === "cancelled"; return (<div key={s._id} className="flex gap-2 sm:gap-3"><div className={`w-7 h-7 sm:w-8 sm:h-8 ${isDelivered ? "bg-[#DCFCE7]" : isDelayed ? "bg-[#FEE2E2]" : "bg-[#DBEAFE]"} rounded-full flex items-center justify-center shrink-0`}>{isDelivered ? (<CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#16A34A]" />) : isDelayed ? (<Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#EF4444]" />) : (<Package className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2563EB]" />)}</div><div className="flex-1 min-w-0"><div className="text-xs font-medium truncate">{isDelivered ? `Shipment ${s.trackingId || "LG-0000"} delivered` : `Shipment ${s.trackingId || "LG-0000"} ${s.status}`}</div><div className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">{origin} → {dest}</div></div><div className="text-xs text-[#94A3B8] shrink-0">{s.createdAt ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}</div></div>); }))}
             </CardContent>
           </Card>
           <Card className="min-w-0">
             <CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Quick Actions</CardTitle></CardHeader>
             <CardContent className="space-y-2 sm:space-y-2.5 px-4 sm:px-6">
-              {canCreate && (
-                <button onClick={() => navigate("/shipments")} className="w-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-lg py-2.5 text-xs sm:text-sm font-medium transition">+ Create Shipment</button>
-              )}
+              {canCreate && (<button onClick={() => navigate("/shipments")} className="w-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-lg py-2.5 text-xs sm:text-sm font-medium transition">+ Create Shipment</button>)}
               <button onClick={() => navigate("/drivers")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><Users className="w-4 h-4 shrink-0" /><span className="truncate">Assign Driver</span></button>
               <button onClick={() => navigate("/tracking")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><MapPin className="w-4 h-4 shrink-0" /><span className="truncate">View Live Map</span></button>
-              {canViewAnalytics && (
-                <button onClick={() => navigate("/analytics")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><FileText className="w-4 h-4 shrink-0" /><span className="truncate">View Reports</span></button>
-              )}
+              {canViewAnalytics && (<button onClick={() => navigate("/analytics")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><FileText className="w-4 h-4 shrink-0" /><span className="truncate">View Reports</span></button>)}
             </CardContent>
           </Card>
         </div>

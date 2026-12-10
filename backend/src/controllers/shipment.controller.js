@@ -10,6 +10,12 @@ const statusFlow = {
   cancelled: []
 };
 
+// Helper - Socket emit
+const emitUpdate = (req, event, data) => {
+  const io = req.app.get("io");
+  if (io) io.emit(event, data);
+};
+
 // Create Shipment
 export const createShipment = async (req, res) => {
   try {
@@ -17,6 +23,8 @@ export const createShipment = async (req, res) => {
       ...req.body,
       createdBy: req.user._id
     });
+    // 🔥 Socket - Sabko bata do naya shipment aaya!
+    emitUpdate(req, "shipment:created", shipment);
     res.status(201).json({ success: true, data: { shipment } });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -69,7 +77,6 @@ export const assignShipment = async (req, res) => {
       return res.status(400).json({ success: false, message: `Cannot assign shipment with status ${shipment.status}` });
     }
 
-    // Check vehicle available?
     const vehicle = await Vehicle.findById(vehicleId);
     if (!vehicle || vehicle.status !== 'available') {
       return res.status(400).json({ success: false, message: 'Vehicle not available' });
@@ -81,12 +88,14 @@ export const assignShipment = async (req, res) => {
     shipment.assignedAt = new Date();
     await shipment.save();
 
-    // Update vehicle status
     vehicle.status = 'on_trip';
     vehicle.currentDriver = driverId;
     await vehicle.save();
 
     const updated = await Shipment.findById(shipment._id).populate('vehicle driver');
+
+    // 🔥 Socket - Assign hua!
+    emitUpdate(req, "shipment:update", updated);
 
     res.status(200).json({ success: true, message: 'Shipment assigned', data: { shipment: updated } });
   } catch (error) {
@@ -105,7 +114,6 @@ export const updateShipmentStatus = async (req, res) => {
     
     if (!shipment) return res.status(404).json({ success: false, message: 'Shipment not found' });
 
-    // Check if transition allowed
     const allowed = statusFlow[shipment.status];
     if (!allowed.includes(status)) {
       return res.status(400).json({ 
@@ -117,12 +125,14 @@ export const updateShipmentStatus = async (req, res) => {
     shipment.status = status;
     if (status === 'delivered') {
       shipment.deliveredAt = new Date();
-      // Free vehicle
       if (shipment.vehicle) {
         await Vehicle.findByIdAndUpdate(shipment.vehicle, { status: 'available', currentDriver: null });
       }
     }
     await shipment.save();
+
+    // 🔥 Socket - Status change hua!
+    emitUpdate(req, "shipment:update", shipment);
 
     res.status(200).json({ success: true, message: `Status updated to ${status}`, data: { shipment } });
   } catch (error) {

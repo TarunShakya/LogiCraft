@@ -1,194 +1,137 @@
-import { useMemo, useState, useEffect } from "react";
-import { MapPin, Calendar, ChevronDown } from "lucide-react";
+import { useState, useEffect } from "react";
+import { io } from "socket.io-client";
+import { MapPin, Truck, RefreshCw, Radio } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import api from "@/api/api";
-import FleetMap from "@/components/tracking/FleetMap";
-import LiveVehicles from "@/components/tracking/LiveVehicles";
-import ActiveShipments from "@/components/tracking/ActiveShipments";
-import VehicleDetails from "@/components/tracking/VehicleDetails";
-import RecentActivity from "@/components/tracking/RecentActivity";
-
-const filterClass =
-  "h-11 w-full appearance-none rounded-lg border bg-card pl-3.5 pr-9 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring";
-
-function Select({ label, value, onChange, children }) {
-  return (
-    <div className="relative">
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={filterClass}>
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-    </div>
-  );
-}
 
 export default function LiveTracking() {
-  const [vehicleFilter, setVehicleFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedId, setSelectedId] = useState(null);
-  const [vehicles, setVehicles] = useState([]);
   const [shipments, setShipments] = useState([]);
-  const [activity, setActivity] = useState([]);
-  const [dateRange, setDateRange] = useState("all");
-const [showPicker, setShowPicker] = useState(false);
-const [allShipments, setAllShipments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [connected, setConnected] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(new Date());
+  const [liveLogs, setLiveLogs] = useState([]);
+
+  const addLog = (msg) => {
+    setLiveLogs(prev => [{ time: new Date().toLocaleTimeString("en-IN"), msg }, ...prev].slice(0, 5));
+  };
+
+  const load = async () => {
+    try {
+      const res = await api.get("/shipments");
+      const list = res.data.data?.shipments || res.data.data || [];
+      if (Array.isArray(list)) setShipments(list);
+    } catch (e) { console.log(e.message); }
+    setLoading(false);
+  };
 
   useEffect(() => {
-    const load = async () => {
-      let vList = [];
-      let sList = [];
-      try {
-        const vRes = await api.get("/vehicles");
-        console.log("LIVE VEHICLES API:", vRes.data);
-        vList = vRes.data.data?.vehicles || vRes.data.data || [];
-      } catch (e) { console.log("Vehicles fail", e.message); }
-      try {
-        const sRes = await api.get("/shipments");
-        console.log("LIVE SHIPMENTS API:", sRes.data);
-        sList = sRes.data.data?.shipments || sRes.data.data || [];
-      } catch (e) { console.log("Shipments fail", e.message); }
-
-      // Shipments - REAL
-      const mappedShipments = (Array.isArray(sList) ? sList : []).map((s) => ({
-        id: s.trackingId || s._id?.slice(-6),
-        _id: s._id,
-        origin: typeof s.origin === "object" ? s.origin?.city : s.origin,
-        destination: typeof s.destination === "object" ? s.destination?.city : s.destination,
-        status: s.status || "pending",
-        createdAt: s.createdAt || s.updatedAt, // <-- Ye add karo
-        vehicleId: s.vehicle || s.assignedVehicle,
-        eta: s.estimatedDelivery ? new Date(s.estimatedDelivery).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—",
-      }));
-      setShipments(mappedShipments);
-      setAllShipments(mappedShipments); // <-- Ye add karo
-
-      // Activity - REAL shipments se
-const mappedActivity = mappedShipments.slice(0, 5).map((s) => ({
-  id: s._id,
-  icon: s.status === 'delivered' ? 'delivered' : s.status === 'in_transit' || s.status === 'assigned' ? 'waypoint' : s.status === 'cancelled' ? 'alert' : 'waypoint',
-  tone: s.status === 'delivered' ? 'green' : s.status === 'in_transit' || s.status === 'assigned' ? 'blue' : s.status === 'cancelled' ? 'red' : 'orange',
-  ref: s.id,
-  title: `Shipment ${s.status}`,
-  detail: `${s.origin} → ${s.destination}`,
-  time: "Just now",
-}));
-      setActivity(mappedActivity);
-
-      // Vehicles - REAL + NextStop REAL shipment se
-      const mappedVehicles = (Array.isArray(vList) ? vList : []).map((v, i) => {
-        const myShipment = mappedShipments.find((s) => s.vehicleId === v._id) || mappedShipments[0];
-        const destCity = myShipment?.destination || "—";
-        const originCity = myShipment?.origin || v.location?.city || "Delhi";
-        return {
-          id: v.vehicleNumber || v._id?.slice(-6) || `TRK-00${i + 1}`,
-          _id: v._id,
-          plate: v.vehicleNumber || `TRK-00${i + 1}`,
-          vehicleNumber: v.vehicleNumber,
-          type: v.type || "truck",
-          status: v.status === "available" || v.status === "active" ? "onroute" : v.status === "maintenance" ? "maintenance" : v.status === "idle" ? "idle" : "onroute",
-          driver: {
-            name: v.currentDriver?.name || v.driverName || (typeof v.driver === "string" ? v.driver : "") || "Unassigned",
-            phone: v.currentDriver?.phone || v.driverPhone || "9876543210",
-          },
-          coords: v.location?.city || originCity,
-          location: v.location?.city || originCity,
-          position: v.location?.coordinates ? [v.location.coordinates[1], v.location.coordinates[0]] : [28.6139 + i * 0.05, 77.209 + i * 0.05],
-          speed: v.speed || 45 + i * 5,
-          fuel: 70 - i * 5,
-          nextStop: myShipment ? { name: destCity, eta: myShipment.eta || "On the way" } : { name: "No active shipment", eta: "—" },
-          destination: destCity,
-          origin: originCity,
-        };
-      });
-      setVehicles(mappedVehicles);
-      if (mappedVehicles.length > 0) setSelectedId(mappedVehicles[0].id);
-    };
     load();
+
+    // 🔥 Socket Connect - Backend se Live suno!
+    const socket = io("http://localhost:5000");
+
+    socket.on("connect", () => {
+      setConnected(true);
+      console.log("🟢 Socket Connected:", socket.id);
+      addLog("Live Tracking Connected ✅");
+    });
+
+    socket.on("disconnect", () => {
+      setConnected(false);
+      addLog("Disconnected 🔴");
+    });
+
+    // 🔥 Naya shipment bana - List me upar add karo - Bina reload!
+    socket.on("shipment:created", (newShipment) => {
+      console.log("📦 New Shipment:", newShipment);
+      setShipments(prev => [newShipment, ...prev]);
+      setLastUpdated(new Date());
+      addLog(`New Shipment Created: ${newShipment._id?.slice(-6)}`);
+    });
+
+    // 🔥 Status change hua - List me update karo - Bina reload!
+    socket.on("shipment:update", (updated) => {
+      console.log("🔥 Shipment Updated:", updated);
+      setShipments(prev => prev.map(s => {
+        const id = s._id || s.id;
+        const updatedId = updated._id || updated.id;
+        return id === updatedId ? { ...s, ...updated } : s;
+      }));
+      setLastUpdated(new Date());
+      addLog(`Shipment Updated: ${updated._id?.slice(-6)} → ${updated.status}`);
+    });
+
+    // 📍 Vehicle location - Baad me Map ke liye
+    socket.on("vehicle:location", (data) => {
+      console.log("📍 Vehicle Moved:", data);
+      setLastUpdated(new Date());
+      addLog(`Vehicle Moved: ${data.vehicleId}`);
+    });
+
+    return () => socket.disconnect();
   }, []);
-useEffect(() => {
-  if (allShipments.length === 0) return;
-  if (dateRange === "all") {
-    setShipments(allShipments);
-    return;
-  }
-  const days = parseInt(dateRange);
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - days);
-  const filtered = allShipments.filter((s) => {
-    if (!s.createdAt) return true;
-    return new Date(s.createdAt) >= cutoff;
-  });
-  setShipments(filtered);
-}, [dateRange, allShipments]);
-  const filtered = useMemo(
-    () => vehicles.filter((v) => (vehicleFilter === "all" || v.id === vehicleFilter) && (statusFilter === "all" || v.status === statusFilter)),
-    [vehicleFilter, statusFilter]
-  );
-  const selected = vehicles.find((v) => v.id === selectedId) ?? filtered[0];
+
+  const getStatusColor = (status) => {
+    if (status === "delivered") return "bg-[#DCFCE7] text-[#15803D]";
+    if (status === "in_transit") return "bg-[#DBEAFE] text-[#1D4ED8]";
+    if (status === "assigned") return "bg-[#FEF3C7] text-[#92400E]";
+    if (status === "cancelled") return "bg-[#FEE2E2] text-[#DC2626]";
+    return "bg-[#F1F5F9] text-[#475569]";
+  };
+
+  if (loading) return <div className="p-6 text-center">Loading Live Tracking...</div>;
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      {/* Title + filters */}
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <MapPin className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Live Tracking</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Track your vehicles, shipments and deliveries in real-time.</p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold sm:text-3xl flex items-center gap-2">
+            <Radio className="w-7 h-7 text-[#2563EB]" /> Live Tracking
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">Real-time - Bina reload ke update hoga!</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(220px,1fr)_160px_160px] xl:w-">
-         <div className="relative col-span-2 sm:col-span-1">
-  <button type="button" onClick={() => setShowPicker(!showPicker)} className="flex h-11 w-full items-center gap-2.5 rounded-lg border bg-card px-3.5 text-left text-sm">
-    <Calendar className="h-4 w-4 shrink-0" />
-    <span className="flex-1 truncate">
-      {dateRange === "7" ? "Last 7 days" : dateRange === "30" ? "Last 30 days" : dateRange === "90" ? "Last 90 days" : "All Time"} - Live
-    </span>
-    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-  </button>
-  {showPicker && (
-    <div className="absolute left-0 top-full z-20 mt-2 w-full rounded-lg border bg-card p-2 shadow-lg">
-      {[
-        { label: "All Time", value: "all" },
-        { label: "Last 7 days", value: "7" },
-        { label: "Last 30 days", value: "30" },
-        { label: "Last 90 days", value: "90" },
-      ].map((opt) => (
-        <div key={opt.value} onClick={() => { setDateRange(opt.value); setShowPicker(false); }} className={`cursor-pointer rounded-lg px-3 py-2 text-sm hover:bg-muted ${dateRange === opt.value ? "bg-primary/10 font-medium text-primary" : ""}`}>
-          {opt.label}
-        </div>
-      ))}
-    </div>
-  )}
-</div>
-          <Select label="Filter by vehicle" value={vehicleFilter} onChange={setVehicleFilter}>
-            <option value="all">All Vehicles</option>
-            {vehicles.map((v) => <option key={v.id} value={v.id}>{v.id}</option>)}
-          </Select>
-          <Select label="Filter by status" value={statusFilter} onChange={setStatusFilter}>
-            <option value="all">All Statuses</option>
-            <option value="onroute">On Route</option>
-            <option value="idle">Idle</option>
-            <option value="maintenance">Maintenance</option>
-            <option value="delayed">Delayed</option>
-          </Select>
+        <div className="flex items-center gap-2">
+          <Badge className={connected ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEE2E2] text-[#DC2626]"}>
+            <span className={`w-2 h-2 rounded-full mr-1 ${connected ? "bg-green-500 animate-pulse" : "bg-red-500"}`}></span>
+            {connected ? "LIVE Connected" : "Disconnected"}
+          </Badge>
+          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-4 h-4 mr-1" /> Refresh</Button>
         </div>
       </div>
 
-      {/* Map + live vehicles */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <FleetMap vehicles={filtered} selected={selected} onSelect={setSelectedId} />
-        <LiveVehicles vehicles={filtered} selectedId={selected?.id} onSelect={setSelectedId} />
+      <div className="text-xs text-muted-foreground">
+        Last Updated: {lastUpdated.toLocaleTimeString("en-IN")} • Total: {shipments.length} shipments • Socket: {connected ? "ON" : "OFF"}
       </div>
 
-      {/* Shipments + details */}
-      <div className="grid gap-5 xl:grid-cols-2">
-        <ActiveShipments shipments={shipments} />
-        <VehicleDetails vehicle={selected} />
-      </div>
+      {/* Live Logs */}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">🔴 Live Activity</CardTitle></CardHeader>
+        <CardContent>
+          {liveLogs.length === 0 ? <p className="text-xs text-muted-foreground">Abhi tak koi live update nahi aaya - Koi shipment update karo, yahan turant dikhega!</p> : liveLogs.map((l, i) => (
+            <div key={i} className="text-xs py-1 border-b last:border-0 flex gap-2"><span className="text-muted-foreground">{l.time}</span><span>{l.msg}</span></div>
+          ))}
+        </CardContent>
+      </Card>
 
-      <RecentActivity items={activity} />
+      {/* Shipments List */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {shipments.length === 0 ? (
+          <Card className="col-span-full"><CardContent className="p-6 text-center text-sm text-muted-foreground">Koi shipment nahi hai!</CardContent></Card>
+        ) : shipments.map((s) => (
+          <Card key={s._id || s.id}>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex justify-between items-start">
+                <div className="flex items-center gap-2"><Truck className="w-5 h-5 text-[#2563EB]" /><span className="font-bold text-sm">#{String(s._id || s.id).slice(-6)}</span></div>
+                <Badge className={getStatusColor(s.status)}>{s.status}</Badge>
+              </div>
+              <div className="text-xs text-muted-foreground flex gap-1"><MapPin className="w-3 h-3" /> {s.origin?.city || s.origin || "Delhi"} → {s.destination?.city || s.destination || "Mumbai"}</div>
+              <div className="text-xs">Vehicle: {s.vehicle?.vehicleNumber || "Not Assigned"} • Driver: {s.driver?.name || "Not Assigned"}</div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
