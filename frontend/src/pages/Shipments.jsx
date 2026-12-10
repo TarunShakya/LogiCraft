@@ -9,6 +9,7 @@ import ShipmentsTable from "@/components/shipments/ShipmentsTable";
 import Pagination from "@/components/shipments/Pagination";
 import { QuickActions, RecentShipments } from "@/components/shipments/SidePanels";
 import api from "@/api/api";
+import { useAuth } from "../context/AuthContext";
 
 const STATUSES = [["intransit", "In Transit"], ["delivered", "Delivered"], ["delayed", "Delayed"], ["pending", "Pending"]];
 

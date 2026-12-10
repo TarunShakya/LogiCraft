@@ -7,6 +7,7 @@ import warehouseRoutes from './routes/warehouse.routes.js';
 import driverRoutes from './routes/driver.routes.js'; 
 import analyticsRoutes from './routes/analytics.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
+import aiRoutes from './routes/ai.routes.js';
 const app = express();
 
 app.use(cors());
@@ -29,7 +30,7 @@ app.use('/api/shipments', shipmentRoutes);
 app.use('/api/warehouses', warehouseRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/analytics', analyticsRoutes);
-
+app.use('/api/ai', aiRoutes);
 app.use('/api/settings', settingsRoutes);
 // 404 handler
 app.use((req, res) => {

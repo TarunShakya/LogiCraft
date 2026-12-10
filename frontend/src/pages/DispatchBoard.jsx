@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { initialItems as mockItems } from "@/data/dispatch";
 import FilterSelect from "@/components/shipments/FilterSelect";
 import DispatchColumn from "@/components/dispatch/DispatchColumn";
-import api from "@/api/api"; // <-- 1. ADD
+import api from "@/api/api";
+import { useAuth } from "../context/AuthContext";
 
 const COLUMNS = [
   { key: "pending", title: "Pending" },
@@ -15,12 +16,15 @@ const NEXT_STAGE = { pending: "progress", progress: "completed" };
 const NEXT_TAG = { pending: "ontime", progress: "completed" };
 
 export default function DispatchBoard() {
-  const [items, setItems] = useState([]); // <-- 2. State banao
+  const { user } = useAuth();
+  // RBAC: Assign sirf Admin + Dispatcher kar sakte hain, Driver sirf status update kar sakta hai
+  const canAssign = user?.role === 'admin' || user?.role === 'dispatcher';
+
+  const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [region, setRegion] = useState("all");
   const [tab, setTab] = useState("pending");
 
-  // <-- 3. Backend se fetch
   useEffect(() => {
     const fetchShipments = async () => {
       try {
@@ -30,7 +34,6 @@ export default function DispatchBoard() {
         const dataArray = Array.isArray(rawData) ? rawData : [];
         
         const mapped = dataArray.map((s) => {
-          // Backend status ko frontend stage me map karo
           let stage = "pending";
           const backendStatus = (s.status || "").toLowerCase();
           if (backendStatus === "pending") stage = "pending";
@@ -64,14 +67,12 @@ export default function DispatchBoard() {
   const byStage = (key) => visible.filter((i) => i.stage === key);
 
   const move = async (id) => {
-    // Optimistic update + backend call
     const item = items.find(i => i.id === id);
     if (!item) return;
     
     const nextStage = NEXT_STAGE[item.stage];
     if (!nextStage) return;
 
-    // Map frontend stage to backend status
     let nextStatus = "assigned";
     if (nextStage === "progress") nextStatus = "in_transit";
     if (nextStage === "completed") nextStatus = "delivered";
@@ -97,7 +98,7 @@ export default function DispatchBoard() {
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Dispatch Board</h1>
           <p className="mt-1 text-sm text-muted-foreground">Assign shipments and follow them from pending to completed.</p>
         </div>
-        <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Assign Shipment</Button>
+        {canAssign && <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Assign Shipment</Button>}
       </div>
 
       <div className="grid grid-cols-2 items-end gap-3 sm:max-w-">
@@ -115,7 +116,6 @@ export default function DispatchBoard() {
         </div>
       </div>
 
-      {/* Phones and tablets: tabs */}
       <div role="tablist" aria-label="Dispatch stages" className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/40 p-1 lg:hidden">
         {COLUMNS.map((c) => (
           <button
@@ -131,7 +131,6 @@ export default function DispatchBoard() {
         ))}
       </div>
 
-      {/* Columns: one at a time under 1024px, all three side by side above */}
       <div className="grid gap-4 lg:grid-cols-3">
         {COLUMNS.map((c) => (
           <DispatchColumn

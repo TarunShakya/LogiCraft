@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/layout/Layout'
+import ProtectedRoute from './components/ProtectedRoute'
 import Overview from './pages/Overview'
 import Login from '@/pages/Login'
 import Register from '@/pages/Register'
@@ -12,6 +13,7 @@ import DispatchBoard from '@/pages/DispatchBoard'
 import Warehouses from '@/pages/Warehouses'
 import Analytics from '@/pages/Analytics'
 import Settings from '@/pages/Settings'
+
 function App(){
   const [darkMode,setDarkMode]=useState(false)
   useEffect(()=>{ if(darkMode) document.documentElement.classList.add('dark'); else document.documentElement.classList.remove('dark') },[darkMode])
@@ -26,19 +28,26 @@ function App(){
         <Route
           path="/*"
           element={
-            <Layout darkMode={darkMode} setDarkMode={setDarkMode}>
-              <Routes>
-                <Route path="/overview" element={<Overview />} />
-                   <Route path="/tracking" element={<LiveTracking />} />
-                   <Route path="/shipments" element={<Shipments />} />
-                   <Route path="/vehicles" element={<Vehicles />} />
-                   <Route path="/drivers" element={<Drivers />} />
-                   <Route path="/dispatch" element={<DispatchBoard />} />
-                   <Route path="/warehouses" element={<Warehouses />}/>
-                   <Route path="/analytics" element={<Analytics />} />
-                   <Route path="/settings" element={<Settings />} />
-              </Routes>
-            </Layout>
+            <ProtectedRoute>
+              <Layout darkMode={darkMode} setDarkMode={setDarkMode}>
+                <Routes>
+                  <Route path="/overview" element={<Overview />} />
+                  <Route path="/tracking" element={<LiveTracking />} />
+                  <Route path="/shipments" element={<Shipments />} />
+                  <Route path="/vehicles" element={<Vehicles />} />
+                  <Route path="/drivers" element={<Drivers />} />
+                  <Route path="/dispatch" element={<DispatchBoard />} />
+                  <Route path="/warehouses" element={<Warehouses />}/>
+                  {/* Analytics - Sirf Admin + Dispatcher, Driver nahi dekh sakta */}
+                  <Route path="/analytics" element={
+                    <ProtectedRoute roles={['admin', 'dispatcher']}>
+                      <Analytics />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/settings" element={<Settings />} />
+                </Routes>
+              </Layout>
+            </ProtectedRoute>
           }
         />
       </Routes>

@@ -1,4 +1,5 @@
 import Sidebar from './Sidebar'
+import LogiAssistant from "../LogiAssistant";
 import Header from './Header'
 import { useState } from 'react'
 export default function Layout({ children, darkMode, setDarkMode }) {
@@ -16,6 +17,7 @@ export default function Layout({ children, darkMode, setDarkMode }) {
           <span className="flex gap-3 sm:gap-4"><span>Privacy</span><span>Terms</span><span>Help</span></span>
         </footer>
       </div>
+      <LogiAssistant />
     </div>
   )
 }

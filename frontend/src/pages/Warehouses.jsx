@@ -7,16 +7,20 @@ import { warehouses as mockWarehouses, inventory as mockInventory, movements as 
 import WarehouseCard from "@/components/warehouses/WarehouseCard";
 import InventorySummary from "@/components/warehouses/InventorySummary";
 import StockMovement from "@/components/warehouses/StockMovement";
-import api from "@/api/api"; // <-- 1. ADD
+import api from "@/api/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function Warehouses() {
-  const [warehouses, setWarehouses] = useState([]); // <-- 2. State banao
+  const { user } = useAuth();
+  // RBAC: Sirf Admin warehouse add kar sakta hai
+  const canManage = user?.role === 'admin';
+
+  const [warehouses, setWarehouses] = useState([]);
   const [inventory, setInventory] = useState(mockInventory);
   const [movements, setMovements] = useState(mockMovements);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
 
-  // <-- 3. Backend se fetch
   useEffect(() => {
     const fetchWarehouses = async () => {
       try {
@@ -66,7 +70,7 @@ export default function Warehouses() {
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Warehouses</h1>
           <p className="mt-1 text-sm text-muted-foreground">Monitor capacity, inventory and stock movement across locations.</p>
         </div>
-        <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Warehouse</Button>
+        {canManage && <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Warehouse</Button>}
       </div>
 
       <div className="relative sm:max-w-sm">
@@ -78,7 +82,7 @@ export default function Warehouses() {
         <Card className="px-5 py-10 text-center text-sm text-muted-foreground">No warehouses match your search. Try another name or city.</Card>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {rows.map((w) => <li key={w.id}><WarehouseCard warehouse={w} /></li>)}
+          {rows.map((w) => <li key={w.id}><WarehouseCard warehouse={w} canManage={canManage} /></li>)}
         </ul>
       )}
 

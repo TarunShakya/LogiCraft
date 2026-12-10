@@ -8,23 +8,24 @@ import NotificationsSection from "@/components/settings/NotificationsSection";
 import PreferencesSection from "@/components/settings/PreferencesSection";
 import SecuritySection from "@/components/settings/SecuritySection";
 import IntegrationsSection from "@/components/settings/IntegrationsSection";
-import api from "@/api/api"; // <-- 1. ADD
-import { useAuth } from "@/context/AuthContext"; // <-- Tumhara AuthContext
+import api from "@/api/api";
+import { useAuth } from "@/context/AuthContext";
 
 const FALLBACK_USER = { name: "Tarun Shakya", email: "tarun@gmail.com", title: "Admin", phone: "+91 98765 43210", bio: "Logistics & Fleet Management", photo: null };
 
 export default function Settings() {
-  const { user: authUser } = useAuth(); // <-- 2. Real user from AuthContext
+  const { user: authUser } = useAuth();
+  // RBAC: Sirf Admin Users dekh sakta hai
+  const isAdmin = authUser?.role === 'admin';
+
   const [user, setUser] = useState(authUser || FALLBACK_USER);
   const [active, setActive] = useState("profile");
   const [open, setOpen] = useState(false);
   const label = SECTIONS.find((s) => s.key === active)?.label;
 
-  // <-- 3. Backend se real user fetch
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        // Try /auth/me endpoint
         const res = await api.get("/auth/me");
         console.log("SETTINGS API:", res.data);
         const realUser = res.data.data?.user || res.data.user || res.data.data || res.data;
@@ -40,7 +41,6 @@ export default function Settings() {
         }
       } catch (err) {
         console.error("Settings fetch fail - using auth user", err);
-        // AuthContext se user use karo agar API fail ho
         if (authUser) {
           setUser(prev => ({
             ...prev,
@@ -53,7 +53,6 @@ export default function Settings() {
       }
     };
     
-    // Agar authUser hai to use karo, nahi to API call karo
     if (!authUser) {
       fetchUser();
     } else {
@@ -73,6 +72,11 @@ export default function Settings() {
   }, [open, label]);
 
   const select = (key) => {
+    // RBAC: Driver/Dispatcher Users tab khol hi nahi sakta
+    if (key === 'users' && !isAdmin) {
+      alert("Only Admin can view Users!");
+      return;
+    }
     setActive(key);
     setOpen(true);
     window.scrollTo({ top: 0 });
@@ -80,24 +84,29 @@ export default function Settings() {
 
   const updateUser = async (patch) => {
     setUser((u) => ({ ...u, ...patch }));
-    // Backend me bhi update karo
     try {
       await api.put("/auth/me", patch);
       console.log("User updated in backend");
     } catch (err) {
       console.error("Failed to update user in backend", err);
-      // Local update to rehta hi hai
     }
   };
 
+  // RBAC: Users section sirf Admin ke liye render karo
   const content = {
     profile: <ProfileSection user={user} onChange={updateUser} />,
-    users: <UsersSection />,
+    users: isAdmin ? <UsersSection /> : <ProfileSection user={user} onChange={updateUser} />,
     notifications: <NotificationsSection />,
     preferences: <PreferencesSection />,
     security: <SecuritySection />,
     integrations: <IntegrationsSection />,
   }[active];
+
+  // Nav me bhi Users tab hide karo - agar SettingsNav sections prop leta hai toh
+  const visibleSections = SECTIONS.filter((s) => {
+    if (s.key === 'users' && !isAdmin) return false;
+    return true;
+  });
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -108,7 +117,7 @@ export default function Settings() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className={`${open ? "hidden" : "block"} lg:block`}>
-          <SettingsNav active={active} onSelect={select} user={user} />
+          <SettingsNav active={active} onSelect={select} user={user} sections={visibleSections} />
         </div>
         <div className={`${open ? "block" : "hidden"} max-w-3xl space-y-4 lg:block`}>
           <button type="button" onClick={() => setOpen(false)} className="flex items-center gap-1 text-sm font-medium text-primary lg:hidden">

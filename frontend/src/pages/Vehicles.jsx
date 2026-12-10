@@ -8,14 +8,19 @@ import FilterSelect from "@/components/shipments/FilterSelect";
 import VehicleStats from "@/components/vehicles/VehicleStats";
 import VehicleCard from "@/components/vehicles/VehicleCard";
 import VehiclePagination from "@/components/vehicles/VehiclePagination";
-import api from "@/api/api"; // <-- 1. ADD
+import api from "@/api/api";
+import { useAuth } from "../context/AuthContext";
 
 const PAGE_SIZE = 12;
 const STATUSES = [["onroute", "On Route"], ["idle", "Idle"], ["maintenance", "Maintenance"], ["outofservice", "Out of Service"]];
 const hideLabel = "[&>span:first-child]:sr-only";
 
 export default function Vehicles() {
-  const [vehicles, setVehicles] = useState([]); // <-- 2. State banao
+  const { user } = useAuth();
+  // RBAC: Sirf Admin vehicle add kar sakta hai
+  const canManage = user?.role === 'admin';
+
+  const [vehicles, setVehicles] = useState([]);
   const [vehicleStats, setVehicleStats] = useState(mockStats);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -24,7 +29,6 @@ export default function Vehicles() {
   const [location, setLocation] = useState("all");
   const [page, setPage] = useState(1);
 
-  // <-- 3. Backend se fetch
   useEffect(() => {
     const fetchVehicles = async () => {
       try {
@@ -92,7 +96,7 @@ export default function Vehicles() {
             <p className="mt-1 text-sm text-muted-foreground">Manage your fleet, track availability and maintenance status.</p>
           </div>
         </div>
-        <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Vehicle</Button>
+        {canManage && <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Vehicle</Button>}
       </div>
 
       <VehicleStats stats={vehicleStats} />
@@ -122,7 +126,7 @@ export default function Vehicles() {
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
           {rows.map((v) => (
-            <li key={v.id || v._id}><VehicleCard vehicle={v} /></li>
+            <li key={v.id || v._id}><VehicleCard vehicle={v} canManage={canManage} /></li>
           ))}
         </ul>
       )}

@@ -7,22 +7,25 @@ import { drivers as mockDrivers } from "@/data/drivers";
 import FilterSelect from "@/components/shipments/FilterSelect";
 import DriversTable from "@/components/drivers/DriversTable";
 import { DRIVER_STATUS_OPTIONS } from "@/components/drivers/DriverStatus";
-import api from "@/api/api"; // <-- 1. ADD
+import api from "@/api/api";
+import { useAuth } from "../context/AuthContext";
 
 const hideLabel = "[&>span:first-child]:sr-only";
 
 export default function Drivers() {
-  const [drivers, setDrivers] = useState([]); // <-- 2. State banao
+  const { user } = useAuth();
+  // RBAC: Sirf Admin driver add kar sakta hai
+  const canManage = user?.role === 'admin';
+
+  const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [vehicle, setVehicle] = useState("all");
 
-  // <-- 3. Backend se fetch
   useEffect(() => {
     const fetchDrivers = async () => {
       try {
-        // Try multiple endpoints - tumhara backend kaunsa hai?
         let res;
         try { res = await api.get("/drivers"); }
         catch { 
@@ -78,7 +81,7 @@ export default function Drivers() {
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Drivers</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage your drivers, assignments and availability.</p>
         </div>
-        <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Driver</Button>
+        {canManage && <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Driver</Button>}
       </div>
 
       <Card className="overflow-hidden">
@@ -97,7 +100,7 @@ export default function Drivers() {
           </FilterSelect>
         </div>
         <div className="border-t">
-          <DriversTable rows={rows} />
+          <DriversTable rows={rows} canManage={canManage} />
         </div>
         <p className="border-t px-4 py-3 text-xs text-muted-foreground">
           Showing {rows.length === 0 ? 0 : 1}–{rows.length} of {drivers.length} drivers

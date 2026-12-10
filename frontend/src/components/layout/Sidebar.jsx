@@ -8,6 +8,7 @@ import {
   Warehouse,
   BarChart3,
   Settings,
+  Sparkles
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 const menu = [
@@ -20,6 +21,7 @@ const menu = [
   { icon: Warehouse, label: "Warehouses", path: "/warehouses" },
   { icon: BarChart3, label: "Analytics", path: "/analytics" },
   { icon: Settings, label: "Settings", path: "/settings" },
+  { label: "AI Insights", path: "/ai-insights", icon: Sparkles },
 ];
 export default function Sidebar({ open, setOpen }) {
   const location = useLocation();
