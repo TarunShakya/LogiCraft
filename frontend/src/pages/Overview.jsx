@@ -7,6 +7,7 @@ import { Truck, Package, Clock, CheckCircle, Calendar, FileText, MapPin, Users, 
 import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip, PieChart, Pie, Cell } from "recharts";
 import { useAuth } from "../context/AuthContext";
 import { useGlobalSearch } from "@/context/SearchContext";
+import OverviewMap from "@/components/OverviewMap";
 
 const getCurrentWeek = () => {
   const today = new Date();
@@ -23,7 +24,6 @@ export default function Overview() {
   const { user } = useAuth();
   const { globalQuery } = useGlobalSearch();
 
-  // ✅ RBAC - Role ko lowercase karke compare karo (Admin / ADMIN / admin sab chalega)
   const role = (user?.role || "").toLowerCase();
   const isAdmin = role === "admin";
   const isDispatcher = role === "dispatcher";
@@ -32,8 +32,8 @@ export default function Overview() {
 
   const canCreate = isAdmin || isDispatcher;
   const canViewAnalytics = isAdmin || isDispatcher;
-  const canAssignDriver = isAdmin || isDispatcher; // 🔥 Sirf Admin + Dispatcher assign kar sakta hai
-  const canViewDrivers = isAdmin || isDispatcher; // Driver / Viewer ko drivers list bhi nahi
+  const canAssignDriver = isAdmin || isDispatcher;
+  const canViewDrivers = isAdmin || isDispatcher;
 
   const [dateRange, setDateRange] = useState("7");
   const [showPicker, setShowPicker] = useState(false);
@@ -44,7 +44,6 @@ export default function Overview() {
   const [stats, setStats] = useState({ totalVehicles: 0, totalShipments: 0, delayed: 0, onTimeRate: 0 });
   const [recent, setRecent] = useState([]);
 
-  // ✅ Assign Driver Modal
   const [showAssign, setShowAssign] = useState(false);
   const [assignShipmentId, setAssignShipmentId] = useState("");
   const [assignDriverId, setAssignDriverId] = useState("");
@@ -63,7 +62,6 @@ export default function Overview() {
       const vList = vRes.data.data?.vehicles || vRes.data.data || [];
       if (Array.isArray(vList)) setAllVehicles(vList);
     } catch (e) {}
-    // ✅ RBAC: Drivers list sirf Admin/Dispatcher hi fetch karega
     if (canViewDrivers) {
       try {
         const dRes = await api.get("/drivers");
@@ -105,7 +103,6 @@ export default function Overview() {
         return [s.trackingId || "", origin || "", dest || "", s.status || ""].some(x => x.toLowerCase().includes(q));
       });
     }
-    // ✅ RBAC: Driver ko sirf apni shipments dikhengi
     if (isDriver && user?._id) {
       list = list.filter(s => {
         const dId = typeof s.driver === "object" ? s.driver?._id : s.driver;
@@ -162,7 +159,6 @@ export default function Overview() {
   );
 
   const openAssign = () => {
-    // ✅ RBAC Guard 1: Modal kholne se pehle
     if (!canAssignDriver) {
       alert(`Access Denied: ${role || "viewer"} ko Assign Driver ki permission nahi hai. Sirf Admin / Dispatcher assign kar sakta hai.`);
       return;
@@ -175,7 +171,6 @@ export default function Overview() {
   };
 
   const handleAssignDriver = async () => {
-    // ✅ RBAC Guard 2: Assign dabane se pehle - Frontend bypass bhi nahi kar payega
     if (!canAssignDriver) {
       setAssignMsg("❌ Access Denied: Tumhe Assign Driver ki permission nahi hai.");
       return;
@@ -194,7 +189,6 @@ export default function Overview() {
       });
       setAssignMsg("✅ Driver assign ho gaya!");
     } catch (e1) {
-      // Agar backend me 403 aaya - Matlab backend RBAC ne rok diya
       if (e1.response?.status === 403) {
         setAssignMsg("❌ Access Denied (Backend): Tumhara role assign nahi kar sakta.");
         setAssigning(false);
@@ -273,18 +267,8 @@ export default function Overview() {
             <Card className="min-w-0 overflow-hidden">
               <CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Live Fleet Map</CardTitle></CardHeader>
               <CardContent className="px-4 sm:px-6">
-                <div className="w-full rounded-xl relative overflow-hidden border border-[#E2E8F0] dark:border-[#334155]" style={{ height: 220, minHeight: 220, background: "#E8F5E9" }}>
-                  <div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(#C8E6C9 1px, transparent 1px), linear-gradient(90deg, #C8E6C9 1px, transparent 1px)", backgroundSize: "30px 30px", opacity: 0.5 }} />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="text-xs bg-white dark:bg-[#1E293B] dark:text-white px-3 py-1 rounded-full border shadow-sm z-10">Delhi NCR - Live • {totalVehiclesReal} vehicles</div>
-                  </div>
-                  <div className="absolute top-[20%] left-[30%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
-                  <div className="absolute top-[35%] left-[60%] w-3 h-3 bg-[#2563EB] rounded-full border-2 border-white z-10"></div>
-                  <div className="absolute top-[55%] left-[25%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
-                  <div className="absolute top-[30%] left-[75%] w-3 h-3 bg-[#EF4444] rounded-full border-2 border-white z-10"></div>
-                  <div className="absolute top-[65%] left-[55%] w-3 h-3 bg-[#F59E0B] rounded-full border-2 border-white z-10"></div>
-                  <div className="absolute top-[12%] left-[50%] w-3 h-3 bg-[#16A34A] rounded-full border-2 border-white animate-pulse z-10"></div>
-                </div>
+                {/* ✅ REAL MAP - OverviewMap.jsx */}
+                <OverviewMap vehicles={allVehicles} />
                 <div className="flex flex-wrap gap-2 sm:gap-3 mt-3 text-xs">
                   <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#16A34A] rounded-full"></span>On Route ({activeCount})</span>
                   <span className="flex items-center gap-1"><span className="w-2 h-2 bg-[#2563EB] rounded-full"></span>Idle ({fleetData[1].value})</span>
@@ -333,14 +317,11 @@ export default function Overview() {
             <CardHeader className="pb-2 px-4 sm:px-6"><CardTitle className="text-sm sm:text-base">Quick Actions</CardTitle></CardHeader>
             <CardContent className="space-y-2 sm:space-y-2.5 px-4 sm:px-6">
               {canCreate && (<button onClick={() => navigate("/shipments")} className="w-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-lg py-2.5 text-xs sm:text-sm font-medium transition">+ Create Shipment</button>)}
-
-              {/* ✅ RBAC: Assign Driver - Sirf Admin/Dispatcher ko enabled, baaki ko Lock */}
               {canAssignDriver ? (
                 <button onClick={openAssign} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><Users className="w-4 h-4 shrink-0" /><span className="truncate">Assign Driver {unassignedShipments.length > 0 && `(${unassignedShipments.length} pending)`}</span></button>
               ) : (
                 <button onClick={openAssign} title={`Only Admin / Dispatcher can assign. Your role: ${role}`} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-gray-50 dark:bg-[#0F172A] text-gray-400 rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 cursor-not-allowed opacity-70"><Lock className="w-4 h-4 shrink-0" /><span className="truncate">Assign Driver • Locked ({role})</span></button>
               )}
-
               <button onClick={() => navigate("/tracking")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><MapPin className="w-4 h-4 shrink-0" /><span className="truncate">View Live Map</span></button>
               {canViewAnalytics && (<button onClick={() => navigate("/analytics")} className="w-full border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#0F172A] dark:text-white rounded-lg py-2.5 text-xs sm:text-sm flex items-center gap-2 px-3 sm:px-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition"><FileText className="w-4 h-4 shrink-0" /><span className="truncate">View Reports</span></button>)}
               {isViewer && <p className="text-xs text-center text-[#64748B]">Viewer mode - Sirf dekh sakte ho, change nahi kar sakte.</p>}
@@ -349,7 +330,6 @@ export default function Overview() {
         </div>
       </div>
 
-      {/* ✅ Assign Driver Modal - Sirf RBAC pass hone par hi khulega */}
       {showAssign && canAssignDriver && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowAssign(false)}>
           <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#1E293B] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -358,7 +338,6 @@ export default function Overview() {
               <button onClick={() => setShowAssign(false)} className="rounded-full p-1 hover:bg-gray-100 dark:hover:bg-[#334155]"><X className="h-4 w-4" /></button>
             </div>
             <p className="mt-1 text-xs text-[#64748B]">Shipment ko driver + vehicle assign karo. Status <b>assigned</b> ho jayega. • Role: <b>{role}</b></p>
-
             <label className="mt-4 block text-xs font-medium">Shipment *</label>
             <select value={assignShipmentId} onChange={(e) => setAssignShipmentId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm dark:bg-[#0F172A] dark:text-white">
               <option value="">Select Shipment</option>
@@ -368,22 +347,18 @@ export default function Overview() {
                 </option>
               ))}
             </select>
-
             <label className="mt-3 block text-xs font-medium">Driver *</label>
             <select value={assignDriverId} onChange={(e) => setAssignDriverId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm dark:bg-[#0F172A] dark:text-white">
               <option value="">Select Driver</option>
               {drivers.map(d => <option key={d._id} value={d._id}>{d.name} • {d.phone || d.licenseNumber || ""} • {d.status || ""}</option>)}
             </select>
             {drivers.length === 0 && <p className="mt-1 text-xs text-red-500">No drivers found - Pehle Drivers page se driver banao.</p>}
-
             <label className="mt-3 block text-xs font-medium">Vehicle (Optional)</label>
             <select value={assignVehicleId} onChange={(e) => setAssignVehicleId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm dark:bg-[#0F172A] dark:text-white">
               <option value="">Select Vehicle (Optional)</option>
               {allVehicles.map(v => <option key={v._id} value={v._id}>{v.vehicleNumber || v._id?.slice(-6)} • {v.type || ""} • {v.status || ""}</option>)}
             </select>
-
             {assignMsg && <p className="mt-3 text-sm">{assignMsg}</p>}
-
             <div className="mt-5 flex gap-2">
               <button onClick={() => setShowAssign(false)} className="flex-1 rounded-lg border py-2.5 text-sm">Cancel</button>
               <button onClick={handleAssignDriver} disabled={assigning || !canAssignDriver} className="flex-1 rounded-lg bg-[#2563EB] py-2.5 text-sm font-medium text-white disabled:opacity-50">
