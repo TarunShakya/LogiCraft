@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
-import { Truck, Plus, Search } from "lucide-react";
+import { Truck, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,6 @@ const hideLabel = "[&>span:first-child]:sr-only";
 
 export default function Vehicles() {
   const { user } = useAuth();
-  // RBAC: Sirf Admin vehicle add kar sakta hai
   const canManage = user?.role === 'admin';
 
   const [vehicles, setVehicles] = useState([]);
@@ -29,39 +28,62 @@ export default function Vehicles() {
   const [location, setLocation] = useState("all");
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    const fetchVehicles = async () => {
+  // ✅ Add Vehicle Modal
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({ vehicleNumber: "", type: "Truck", capacity: "", fuelType: "Diesel", locationCity: "" });
+  const [adding, setAdding] = useState(false);
+
+  const fetchVehicles = async () => {
+    try {
+      const res = await api.get("/vehicles");
+      const rawData = res.data.data?.vehicles || res.data.data || res.data.vehicles || res.data || [];
+      const dataArray = Array.isArray(rawData) ? rawData : [];
+      const mapped = dataArray.map((v) => ({
+        ...v,
+        id: v.vehicleNumber || v.plate || v._id?.slice(-6) || v.id,
+        plate: v.vehicleNumber || v.plate || v.id,
+        type: v.type || v.vehicleType || "Truck",
+        status: (v.status || "idle").toLowerCase().replace(/\s+/g, ""),
+        from: typeof v.location === 'object' ? (v.location.city || "Delhi") : (v.currentLocation || v.from || "Delhi"),
+        driver: v.driver?.name || v.driverName || v.driver || "",
+      }));
+      setVehicles(mapped.length > 0 ? mapped : []);
+      if (res.data.stats) setVehicleStats(res.data.stats);
+    } catch (err) {
+      console.error("Vehicles fetch fail", err);
       try {
-        const res = await api.get("/vehicles");
-        console.log("VEHICLES API:", res.data);
-        const rawData = res.data.data?.vehicles || res.data.data || res.data.vehicles || res.data || [];
-        const dataArray = Array.isArray(rawData) ? rawData : [];
-        
-        const mapped = dataArray.map((v) => ({
-          ...v,
-          id: v.vehicleNumber || v.plate || v._id?.slice(-6) || v.id,
-          plate: v.vehicleNumber || v.plate || v.id,
-          type: v.type || v.vehicleType || "Truck",
-          status: (v.status || "idle").toLowerCase().replace(/\s+/g, ""),
-          from: typeof v.location === 'object' ? (v.location.city || "Delhi") : (v.currentLocation || v.from || "Delhi"),
-          driver: v.driver?.name || v.driverName || v.driver || "",
-        }));
-        console.log("MAPPED VEHICLES:", mapped);
-        setVehicles(mapped.length > 0 ? mapped : []);
-        if (res.data.stats) setVehicleStats(res.data.stats);
-      } catch (err) {
-        console.error("Vehicles fetch fail - mock dikhega", err);
-        try {
-          const { vehicles: mockVehicles, vehicleStats } = await import("@/data/vehicles");
-          setVehicles(mockVehicles);
-          setVehicleStats(vehicleStats);
-        } catch {}
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchVehicles();
-  }, []);
+        const { vehicles: mockVehicles, vehicleStats } = await import("@/data/vehicles");
+        setVehicles(mockVehicles);
+        setVehicleStats(vehicleStats);
+      } catch {}
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchVehicles(); }, []);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!form.vehicleNumber) return alert("Vehicle Number required!");
+    setAdding(true);
+    try {
+      await api.post("/vehicles", {
+        vehicleNumber: form.vehicleNumber,
+        type: form.type,
+        capacity: Number(form.capacity) || 1000,
+        fuelType: form.fuelType,
+        status: "available",
+        location: { city: form.locationCity || "Delhi" },
+      });
+      alert("Vehicle added! ✅");
+      setShowAdd(false);
+      setForm({ vehicleNumber: "", type: "Truck", capacity: "", fuelType: "Diesel", locationCity: "" });
+      fetchVehicles();
+    } catch (err) {
+      alert(err.response?.data?.message || "Add failed!");
+    } finally { setAdding(false); }
+  };
 
   const unique = (key) => [...new Set(vehicles.map((v) => v[key]))].sort();
 
@@ -80,9 +102,7 @@ export default function Vehicles() {
   const reset = (setter) => (v) => { setter(v); setPage(1); };
   const clear = () => { setQuery(""); setType("all"); setStatus("all"); setLocation("all"); setPage(1); };
 
-  if (loading) {
-    return <div className="p-6 text-center">Loading vehicles...</div>;
-  }
+  if (loading) return <div className="p-6 text-center">Loading vehicles...</div>;
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -96,7 +116,7 @@ export default function Vehicles() {
             <p className="mt-1 text-sm text-muted-foreground">Manage your fleet, track availability and maintenance status.</p>
           </div>
         </div>
-        {canManage && <Button type="button" className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Vehicle</Button>}
+        {canManage && <Button type="button" onClick={() => setShowAdd(true)} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Add Vehicle</Button>}
       </div>
 
       <VehicleStats stats={vehicleStats} />
@@ -132,6 +152,28 @@ export default function Vehicles() {
       )}
 
       <VehiclePagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+
+      {/* ✅ Add Vehicle Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowAdd(false)}>
+          <form onSubmit={handleAdd} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 dark:bg-[#1E293B] space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-bold">Add Vehicle</h2>
+              <button type="button" onClick={() => setShowAdd(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <Input placeholder="Vehicle Number (e.g. DL01AB1234)" value={form.vehicleNumber} onChange={e => setForm({ ...form, vehicleNumber: e.target.value })} required />
+            <select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} className="w-full h-10 border rounded-lg px-3 text-sm">
+              <option>Truck</option><option>Van</option><option>Mini Truck</option><option>Container</option>
+            </select>
+            <Input placeholder="Capacity (kg)" type="number" value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} />
+            <select value={form.fuelType} onChange={e => setForm({ ...form, fuelType: e.target.value })} className="w-full h-10 border rounded-lg px-3 text-sm">
+              <option>Diesel</option><option>Petrol</option><option>CNG</option><option>Electric</option>
+            </select>
+            <Input placeholder="Location City (e.g. Delhi)" value={form.locationCity} onChange={e => setForm({ ...form, locationCity: e.target.value })} />
+            <Button type="submit" disabled={adding} className="w-full h-11">{adding ? "Adding..." : "Add Vehicle"}</Button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

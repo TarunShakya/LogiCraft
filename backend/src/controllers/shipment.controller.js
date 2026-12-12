@@ -1,7 +1,7 @@
 import Shipment from '../models/Shipment.js';
 import Vehicle from '../models/Vehicle.js';
 import mongoose from 'mongoose';
-
+import { createNotification } from "./notification.controller.js";
 const statusFlow = {
   pending: ['assigned', 'cancelled'],
   assigned: ['in_transit', 'cancelled'],
@@ -19,12 +19,21 @@ const emitUpdate = (req, event, data) => {
 // Create Shipment
 export const createShipment = async (req, res) => {
   try {
+    // Fix - Frontend chahe flat bheje ya cargo me - Dono handle karo!
+    const cargo = {
+      weight: req.body.cargo?.weight || req.body.weight || 0,
+      type: req.body.cargo?.type || req.body.type || req.body.cargoType || "General",
+      description: req.body.cargo?.description || req.body.description || "",
+    };
+
     const shipment = await Shipment.create({
       ...req.body,
+      cargo, // <-- Yehi asli fix hai!
       createdBy: req.user._id
     });
-    // 🔥 Socket - Sabko bata do naya shipment aaya!
+    // Socket - Sabko bata do naya shipment aaya!
     emitUpdate(req, "shipment:created", shipment);
+    await createNotification(req, { title: "New Shipment Created", message: `Shipment ${shipment._id?.toString().slice(-6)} created`, type: "shipment", link: "/shipments" });
     res.status(201).json({ success: true, data: { shipment } });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -93,10 +102,10 @@ export const assignShipment = async (req, res) => {
     await vehicle.save();
 
     const updated = await Shipment.findById(shipment._id).populate('vehicle driver');
-
-    // 🔥 Socket - Assign hua!
+    
+    // Socket - Assign hua!
     emitUpdate(req, "shipment:update", updated);
-
+await createNotification(req, { title: "Shipment Assigned", message: `Shipment ${updated._id?.toString().slice(-6)} assigned to vehicle`, type: "shipment", link: "/shipments" });
     res.status(200).json({ success: true, message: 'Shipment assigned', data: { shipment: updated } });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -131,9 +140,9 @@ export const updateShipmentStatus = async (req, res) => {
     }
     await shipment.save();
 
-    // 🔥 Socket - Status change hua!
+    //Socket - Status change hua!
     emitUpdate(req, "shipment:update", shipment);
-
+  await createNotification(req, { title: "Shipment Status Updated", message: `Shipment ${shipment._id?.toString().slice(-6)} → ${status}`, type: "shipment", link: "/shipments" });
     res.status(200).json({ success: true, message: `Status updated to ${status}`, data: { shipment } });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -149,7 +158,6 @@ export const getDashboardStats = async (req, res) => {
     const inTransit = await Shipment.countDocuments({ status: 'in_transit' });
     const delivered = await Shipment.countDocuments({ status: 'delivered' });
     const cancelled = await Shipment.countDocuments({ status: 'cancelled' });
-    
     const totalVehicles = await Vehicle.countDocuments();
     const availableVehicles = await Vehicle.countDocuments({ status: 'available' });
     const onTripVehicles = await Vehicle.countDocuments({ status: 'on_trip' });

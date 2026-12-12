@@ -8,6 +8,7 @@ import driverRoutes from './routes/driver.routes.js';
 import analyticsRoutes from './routes/analytics.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
 import aiRoutes from './routes/ai.routes.js';
+import notificationRoutes from './routes/notification.routes.js';
 const app = express();
 
 app.use(cors());
@@ -32,6 +33,7 @@ app.use('/api/drivers', driverRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/notifications', notificationRoutes);
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({
