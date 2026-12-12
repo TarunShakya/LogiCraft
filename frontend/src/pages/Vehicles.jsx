@@ -10,6 +10,7 @@ import VehicleCard from "@/components/vehicles/VehicleCard";
 import VehiclePagination from "@/components/vehicles/VehiclePagination";
 import api from "@/api/api";
 import { useAuth } from "../context/AuthContext";
+import { useGlobalSearch } from "@/context/SearchContext";
 
 const PAGE_SIZE = 12;
 const STATUSES = [["onroute", "On Route"], ["idle", "Idle"], ["maintenance", "Maintenance"], ["outofservice", "Out of Service"]];
@@ -17,6 +18,7 @@ const hideLabel = "[&>span:first-child]:sr-only";
 
 export default function Vehicles() {
   const { user } = useAuth();
+  const { globalQuery } = useGlobalSearch();
   const canManage = user?.role === 'admin';
 
   const [vehicles, setVehicles] = useState([]);
@@ -88,7 +90,7 @@ export default function Vehicles() {
   const unique = (key) => [...new Set(vehicles.map((v) => v[key]))].sort();
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = (globalQuery || query).trim().toLowerCase();
     return vehicles.filter(
       (v) =>
         (type === "all" || v.type === type) &&
@@ -96,7 +98,7 @@ export default function Vehicles() {
         (location === "all" || v.from === location) &&
         (!q || [v.id, v.plate, v.type, v.driver ?? ""].some((x) => x.toLowerCase().includes(q)))
     );
-  }, [vehicles, query, type, status, location]);
+  }, [vehicles, query, globalQuery, type, status, location]);
 
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const reset = (setter) => (v) => { setter(v); setPage(1); };

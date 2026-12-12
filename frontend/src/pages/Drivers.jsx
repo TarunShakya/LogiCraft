@@ -9,11 +9,13 @@ import DriversTable from "@/components/drivers/DriversTable";
 import { DRIVER_STATUS_OPTIONS } from "@/components/drivers/DriverStatus";
 import api from "@/api/api";
 import { useAuth } from "../context/AuthContext";
+import { useGlobalSearch } from "@/context/SearchContext";
 
 const hideLabel = "[&>span:first-child]:sr-only";
 
 export default function Drivers() {
   const { user } = useAuth();
+  const { globalQuery } = useGlobalSearch();
   const canManage = user?.role === 'admin';
 
   const [drivers, setDrivers] = useState([]);
@@ -81,14 +83,14 @@ export default function Drivers() {
   const vehicleIds = [...new Set(drivers.map((d) => d.vehicle))].sort();
 
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = (globalQuery || query).trim().toLowerCase();
     return drivers.filter(
       (d) =>
         (status === "all" || d.status === status) &&
         (vehicle === "all" || d.vehicle === vehicle) &&
         (!q || [d.name, d.phone, d.vehicle].some((x) => x.toLowerCase().includes(q)))
     );
-  }, [drivers, query, status, vehicle]);
+  }, [drivers, query, globalQuery, status, vehicle]);
 
   if (loading) return <div className="p-6 text-center">Loading drivers...</div>;
 

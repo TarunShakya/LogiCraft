@@ -14,7 +14,7 @@ import Warehouses from "@/pages/Warehouses";
 import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
 import AIInsights from "./pages/AIInsights";
-
+import { SearchProvider } from "@/context/SearchContext";
 function App() {
   const [darkMode, setDarkMode] = useState(false);
   useEffect(() => {
@@ -23,6 +23,7 @@ function App() {
   }, [darkMode]);
   return (
     <BrowserRouter>
+
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Register />} />
@@ -31,6 +32,7 @@ function App() {
           element={
             <ProtectedRoute>
               <Layout darkMode={darkMode} setDarkMode={setDarkMode}>
+                <SearchProvider>
                 <Routes>
                   <Route path="/overview" element={<Overview />} />
                   <Route path="/tracking" element={<LiveTracking />} />
@@ -44,6 +46,7 @@ function App() {
                   <Route path="/settings" element={<Settings />} />
                   <Route path="*" element={<Navigate to="/overview" replace />} />
                 </Routes>
+                </SearchProvider>
               </Layout>
             </ProtectedRoute>
           }

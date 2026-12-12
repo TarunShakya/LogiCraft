@@ -7,6 +7,7 @@ import LiveVehicles from "@/components/tracking/LiveVehicles";
 import ActiveShipments from "@/components/tracking/ActiveShipments";
 import VehicleDetails from "@/components/tracking/VehicleDetails";
 import RecentActivity from "@/components/tracking/RecentActivity";
+import { useGlobalSearch } from "@/context/SearchContext";
 
 const filterClass =
   "h-11 w-full appearance-none rounded-lg border bg-card pl-3.5 pr-9 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring";
@@ -22,7 +23,6 @@ function Select({ label, value, onChange, children }) {
   );
 }
 
-// 🔥 Socket helper - Backend se aaye shipment ko tumhare UI wale format me badlo
 const mapShipment = (s) => ({
   id: s.trackingId || s._id?.slice(-6),
   _id: s._id,
@@ -35,6 +35,7 @@ const mapShipment = (s) => ({
 });
 
 export default function LiveTracking() {
+  const { globalQuery } = useGlobalSearch();
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedId, setSelectedId] = useState(null);
@@ -53,25 +54,14 @@ export default function LiveTracking() {
       let sList = [];
       try {
         const vRes = await api.get("/vehicles");
-        console.log("LIVE VEHICLES API:", vRes.data);
         vList = vRes.data.data?.vehicles || vRes.data.data || [];
       } catch (e) { console.log("Vehicles fail", e.message); }
       try {
         const sRes = await api.get("/shipments");
-        console.log("LIVE SHIPMENTS API:", sRes.data);
         sList = sRes.data.data?.shipments || sRes.data.data || [];
       } catch (e) { console.log("Shipments fail", e.message); }
 
-      const mappedShipments = (Array.isArray(sList) ? sList : []).map((s) => ({
-        id: s.trackingId || s._id?.slice(-6),
-        _id: s._id,
-        origin: typeof s.origin === "object" ? s.origin?.city : s.origin,
-        destination: typeof s.destination === "object" ? s.destination?.city : s.destination,
-        status: s.status || "pending",
-        createdAt: s.createdAt || s.updatedAt,
-        vehicleId: s.vehicle || s.assignedVehicle,
-        eta: s.estimatedDelivery ? new Date(s.estimatedDelivery).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—",
-      }));
+      const mappedShipments = (Array.isArray(sList) ? sList : []).map(mapShipment);
       setShipments(mappedShipments);
       setAllShipments(mappedShipments);
 
@@ -117,27 +107,21 @@ export default function LiveTracking() {
     load();
   }, []);
 
-  // 🔥 SOCKET - Sirf ye naya hai - UI same hai!
   useEffect(() => {
     const socket = io("http://localhost:5000");
     socket.on("connect", () => setConnected(true));
     socket.on("disconnect", () => setConnected(false));
-
-    // Naya shipment - Upar add karo - Bina reload!
     socket.on("shipment:created", (newShipment) => {
       const mapped = mapShipment(newShipment);
       setAllShipments(prev => [mapped, ...prev]);
       setShipments(prev => [mapped, ...prev]);
       setLastUpdated(new Date());
     });
-
-    // Status change - List me update karo - Bina reload!
     socket.on("shipment:update", (updated) => {
       const mapped = mapShipment(updated);
       setAllShipments(prev => prev.map(s => s._id === mapped._id ? { ...s, ...mapped } : s));
       setShipments(prev => prev.map(s => s._id === mapped._id ? { ...s, ...mapped } : s));
       setLastUpdated(new Date());
-      // Activity me bhi upar add karo
       setActivity(prev => [{
         id: mapped._id,
         icon: mapped.status === 'delivered' ? 'delivered' : mapped.status === 'in_transit' || mapped.status === 'assigned' ? 'waypoint' : mapped.status === 'cancelled' ? 'alert' : 'waypoint',
@@ -148,16 +132,12 @@ export default function LiveTracking() {
         time: "Just now",
       }, ...prev].slice(0, 5));
     });
-
     return () => socket.disconnect();
   }, []);
 
   useEffect(() => {
     if (allShipments.length === 0) return;
-    if (dateRange === "all") {
-      setShipments(allShipments);
-      return;
-    }
+    if (dateRange === "all") { setShipments(allShipments); return; }
     const days = parseInt(dateRange);
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - days);
@@ -168,10 +148,25 @@ export default function LiveTracking() {
     setShipments(filtered);
   }, [dateRange, allShipments]);
 
+  // ✅ Global Search - Upar wala search Vehicles + Shipments dono me chalega
+  const q = (globalQuery || "").trim().toLowerCase();
+
   const filtered = useMemo(
-    () => vehicles.filter((v) => (vehicleFilter === "all" || v.id === vehicleFilter) && (statusFilter === "all" || v.status === statusFilter)),
-    [vehicleFilter, statusFilter]
+    () => vehicles.filter((v) =>
+      (vehicleFilter === "all" || v.id === vehicleFilter) &&
+      (statusFilter === "all" || v.status === statusFilter) &&
+      (!q || [v.id, v.plate, v.driver?.name || "", v.location || "", v.destination || ""].some(x => x.toLowerCase().includes(q)))
+    ),
+    [vehicles, vehicleFilter, statusFilter, q]
   );
+
+  const filteredShipments = useMemo(
+    () => shipments.filter(s =>
+      !q || [s.id || "", s.origin || "", s.destination || "", s.status || ""].some(x => x.toLowerCase().includes(q))
+    ),
+    [shipments, q]
+  );
+
   const selected = vehicles.find((v) => v.id === selectedId) ?? filtered[0];
 
   return (
@@ -183,7 +178,7 @@ export default function LiveTracking() {
           </span>
           <div>
             <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Live Tracking</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Track your vehicles, shipments and deliveries in real-time. {connected ? "🟢 LIVE Connected" : "🔴 Connecting..."} • Last Updated: {lastUpdated.toLocaleTimeString("en-IN")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Track your vehicles, shipments and deliveries in real-time. {connected ? "🟢 LIVE Connected" : "🔴 Connecting..."} • Last Updated: {lastUpdated.toLocaleTimeString("en-IN")} {q && `• Search: ${globalQuery}`}</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(220px,1fr)_160px_160px] xl:w-">
@@ -230,7 +225,7 @@ export default function LiveTracking() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <ActiveShipments shipments={shipments} />
+        <ActiveShipments shipments={filteredShipments} />
         <VehicleDetails vehicle={selected} />
       </div>
 

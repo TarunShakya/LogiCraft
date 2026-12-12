@@ -9,9 +9,11 @@ import InventorySummary from "@/components/warehouses/InventorySummary";
 import StockMovement from "@/components/warehouses/StockMovement";
 import api from "@/api/api";
 import { useAuth } from "../context/AuthContext";
+import { useGlobalSearch } from "@/context/SearchContext";
 
 export default function Warehouses() {
   const { user } = useAuth();
+  const { globalQuery } = useGlobalSearch();
   const canManage = user?.role === 'admin';
 
   const [warehouses, setWarehouses] = useState([]);
@@ -75,9 +77,9 @@ export default function Warehouses() {
   };
 
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = (globalQuery || query).trim().toLowerCase();
     return warehouses.filter((w) => !q || [w.name, w.city, w.state].some((x) => x.toLowerCase().includes(q)));
-  }, [warehouses, query]);
+  }, [warehouses, query, globalQuery]);
 
   if (loading) return <div className="p-6 text-center">Loading warehouses...</div>;
 

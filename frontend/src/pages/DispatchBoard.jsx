@@ -1,11 +1,11 @@
 import { useMemo, useState, useEffect } from "react";
 import { Plus, Calendar, ChevronDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { initialItems as mockItems } from "@/data/dispatch";
 import FilterSelect from "@/components/shipments/FilterSelect";
 import DispatchColumn from "@/components/dispatch/DispatchColumn";
 import api from "@/api/api";
 import { useAuth } from "../context/AuthContext";
+import { useGlobalSearch } from "@/context/SearchContext";
 
 const COLUMNS = [
   { key: "pending", title: "Pending" },
@@ -13,16 +13,25 @@ const COLUMNS = [
   { key: "completed", title: "Completed" },
 ];
 
+const RANGES = [
+  { label: "All Time", value: "all" },
+  { label: "Last 7 days", value: 7 },
+  { label: "Last 30 days", value: 30 },
+  { label: "Last 90 days", value: 90 },
+];
+
 export default function DispatchBoard() {
   const { user } = useAuth();
+  const { globalQuery } = useGlobalSearch();
   const canAssign = user?.role === 'admin' || user?.role === 'dispatcher';
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [region, setRegion] = useState("all");
   const [tab, setTab] = useState("pending");
+  const [dateRange, setDateRange] = useState("all");
+  const [showPicker, setShowPicker] = useState(false);
 
-  // ✅ Assign Modal ke liye
   const [showAssign, setShowAssign] = useState(false);
   const [vehicles, setVehicles] = useState([]);
   const [drivers, setDrivers] = useState([]);
@@ -52,12 +61,13 @@ export default function DispatchBoard() {
           region: s.destination?.state || s.destination?.city || s.origin?.city || "North",
           title: `${originCity || "—"} → ${destCity || "—"}`,
           tag: stage === "completed" ? "completed" : "ontime",
+          createdAt: s.createdAt || s.updatedAt,
         };
       });
-      setItems(mapped.length > 0 ? mapped : mockItems);
+      setItems(mapped);
     } catch (err) {
-      console.error("Dispatch fetch fail - mock dikhega", err);
-      setItems(mockItems);
+      console.error("Dispatch fetch fail", err);
+      setItems([]);
     } finally {
       setLoading(false);
     }
@@ -65,20 +75,23 @@ export default function DispatchBoard() {
 
   useEffect(() => { fetchShipments(); }, []);
 
-  const openAssign = async () => {
+  const openAssign = async (presetId) => {
     setShowAssign(true);
+    if (presetId) setAssignShipmentId(presetId);
     try {
       const vRes = await api.get("/vehicles");
       const vList = vRes.data.data?.vehicles || vRes.data.data || [];
-      setVehicles(Array.isArray(vList) ? vList.filter(v => v.status === "available") : []);
+      setVehicles(Array.isArray(vList) ? vList.filter(v => v.status === "available" || v.status === "idle") : []);
     } catch (e) { setVehicles([]); }
     try {
       const dRes = await api.get("/drivers");
-      const dList = dRes.data.data?.drivers || dRes.data.data || [];
+      const dList = dRes.data.data?.drivers || dRes.data.data?.users || dRes.data.data || [];
       setDrivers(Array.isArray(dList) ? dList : []);
     } catch (e) { setDrivers([]); }
-    const firstPending = items.find(i => i.stage === "pending");
-    if (firstPending) setAssignShipmentId(firstPending.id);
+    if (!presetId) {
+      const firstPending = items.find(i => i.stage === "pending");
+      if (firstPending) setAssignShipmentId(firstPending.id);
+    }
   };
 
   const doAssign = async () => {
@@ -100,24 +113,36 @@ export default function DispatchBoard() {
   };
 
   const regions = [...new Set(items.map((i) => i.region))].sort();
-  const visible = useMemo(() => items.filter((i) => region === "all" || i.region === region), [items, region]);
+
+  const visible = useMemo(() => {
+    const q = (globalQuery || "").trim().toLowerCase();
+    return items.filter((i) => {
+      if (region !== "all" && i.region !== region) return false;
+      if (dateRange !== "all") {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - dateRange);
+        if (i.createdAt && new Date(i.createdAt) < cutoff) return false;
+      }
+      if (q && !i.title.toLowerCase().includes(q) && !String(i.id).toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [items, region, dateRange, globalQuery]);
+
   const byStage = (key) => visible.filter((i) => i.stage === key);
 
-  // ✅ FIX: Sahi Flow - pending → assigned → in_transit → delivered
   const move = async (id) => {
     const item = items.find(i => i.id === id);
     if (!item) return;
     const status = (item.backendStatus || item.status || "pending").toLowerCase();
     let nextStatus = "";
-    if (status === "pending") nextStatus = "assigned"; // Pending wale ko pehle Assigned karo - Vehicle ke bina Assigned nahi hoga!
+    if (status === "pending") nextStatus = "assigned";
     else if (status === "assigned") nextStatus = "in_transit";
     else if (status === "in_transit") nextStatus = "delivered";
     else return;
 
-    // Agar pending hai toh pehle Assign Modal kholo - Seedha in_transit mat karo!
     if (status === "pending") {
       setAssignShipmentId(id);
-      openAssign();
+      openAssign(id);
       return;
     }
 
@@ -129,6 +154,8 @@ export default function DispatchBoard() {
     }
   };
 
+  const rangeLabel = dateRange === "all" ? "All Time" : `Last ${dateRange} days`;
+
   if (loading) return <div className="p-6 text-center">Loading dispatch board...</div>;
 
   return (
@@ -136,9 +163,9 @@ export default function DispatchBoard() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Dispatch Board</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Assign shipments and follow them from pending to completed.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Assign shipments and follow them from pending to completed. • {visible.length} showing</p>
         </div>
-        {canAssign && <Button type="button" onClick={openAssign} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Assign Shipment</Button>}
+        {canAssign && <Button type="button" onClick={() => openAssign()} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" aria-hidden="true" />Assign Shipment</Button>}
       </div>
 
       <div className="grid grid-cols-2 items-end gap-3 sm:max-w-">
@@ -146,13 +173,20 @@ export default function DispatchBoard() {
           <option value="all">All Regions</option>
           {regions.map((r) => <option key={r}>{r}</option>)}
         </FilterSelect>
-        <div>
+        <div className="relative">
           <span className="mb-1 block text-xs text-muted-foreground">Date range</span>
-          <button type="button" className="flex h-10 w-full items-center gap-2 rounded-lg border bg-card px-3 text-sm">
+          <button type="button" onClick={() => setShowPicker(!showPicker)} className="flex h-10 w-full items-center gap-2 rounded-lg border bg-card px-3 text-sm">
             <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="flex-1 truncate text-left">Apr 28 – May 4, 2025</span>
+            <span className="flex-1 truncate text-left">{rangeLabel}</span>
             <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           </button>
+          {showPicker && (
+            <div className="absolute left-0 top-full z-20 mt-2 w-full rounded-lg border bg-card p-2 shadow-lg">
+              {RANGES.map(opt => (
+                <div key={opt.value} onClick={() => { setDateRange(opt.value); setShowPicker(false); }} className={`cursor-pointer rounded-lg px-3 py-2 text-sm hover:bg-muted ${dateRange === opt.value ? "bg-primary/10 font-medium text-primary" : ""}`}>{opt.label}</div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -170,7 +204,6 @@ export default function DispatchBoard() {
         ))}
       </div>
 
-      {/* ✅ Assign Modal - Naya hai, UI same hai! */}
       {showAssign && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowAssign(false)}>
           <div className="bg-white dark:bg-[#1E293B] rounded-xl w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>

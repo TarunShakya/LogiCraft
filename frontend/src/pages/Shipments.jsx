@@ -9,11 +9,18 @@ import ShipmentsTable from "@/components/shipments/ShipmentsTable";
 import Pagination from "@/components/shipments/Pagination";
 import { QuickActions, RecentShipments } from "@/components/shipments/SidePanels";
 import api from "@/api/api";
+import { useGlobalSearch } from "@/context/SearchContext";
 import { useAuth } from "../context/AuthContext";
 
 const STATUSES = [["intransit", "In Transit"], ["delivered", "Delivered"], ["delayed", "Delayed"], ["pending", "Pending"]];
 
 export default function Shipments() {
+  const { user } = useAuth();
+  const { globalQuery } = useGlobalSearch();
+  // RBAC: Sirf Admin + Dispatcher create kar sakte hain, Sirf Admin delete kar sakta hai
+  const canCreate = user?.role === 'admin' || user?.role === 'dispatcher';
+  const canDelete = user?.role === 'admin';
+
   const [shipments, setShipments] = useState([]);
   const [allShipments, setAllShipments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,13 +56,11 @@ export default function Shipments() {
       console.log("MAPPED:", mapped);
       setShipments(mapped);
       setAllShipments(mapped);
-      // Real Stats
       setStats([
          { key: 'total', label: 'Total Shipments', value: mapped.length, delta: '', note: 'All shipments', tone: 'blue', trend: false },
   { key: 'transit', label: 'In Transit', value: mapped.filter(s => s.status === 'intransit' || s.status === 'in_transit' || s.status === 'assigned' || s.status === 'intransit').length, delta: '', note: 'On the way', tone: 'blue', trend: false },
   { key: 'delivered', label: 'Delivered', value: mapped.filter(s => s.status === 'delivered').length, delta: '', note: 'Completed', tone: 'green', trend: true },
   { key: 'delayed', label: 'Delayed / Pending', value: mapped.filter(s => s.status === 'pending' || s.status === 'delayed').length, delta: '', note: 'Needs attention', tone: 'red', trend: false },
-
       ]);
     } catch (err) {
       console.error("Shipments fetch fail", err);
@@ -68,7 +73,6 @@ export default function Shipments() {
 
   useEffect(() => { loadShipments(); }, []);
 
-  // Date Filter - REAL
   useEffect(() => {
     if (allShipments.length === 0) return;
     if (dateRange === "all") { setShipments(allShipments); return; }
@@ -82,10 +86,13 @@ export default function Shipments() {
     setShipments(filteredByDate);
   }, [dateRange, allShipments]);
 
+  // ✅ Global search aane pe page 1 pe le jao
+  useEffect(() => { setPage(1); }, [globalQuery]);
+
   const unique = (key) => [...new Set(shipments.map((s) => s[key]))].sort();
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = (globalQuery || query).trim().toLowerCase();
     return shipments.filter(
       (s) =>
         (status === "all" || s.status === status) &&
@@ -93,7 +100,7 @@ export default function Shipments() {
         (destination === "all" || s.destination === destination) &&
         (!q || [s.id, s.origin, s.destination].some((v) => v.toLowerCase().includes(q)))
     );
-  }, [shipments, query, status, origin, destination]);
+  }, [shipments, query, globalQuery, status, origin, destination]);
 
   const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
   const reset = (setter) => (v) => { setter(v); setPage(1); };
@@ -106,9 +113,9 @@ export default function Shipments() {
     return n;
   });
 
-  // Create Shipment - REAL API
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!canCreate) return alert("You don't have permission to create shipment!");
     if (!form.originCity || !form.destCity) return alert("Origin & Destination required!");
     setCreating(true);
     try {
@@ -130,8 +137,8 @@ export default function Shipments() {
     } finally { setCreating(false); }
   };
 
-  // Delete Selected - REAL API
   const handleDeleteSelected = async () => {
+    if (!canDelete) return alert("Only Admin can delete!");
     if (selected.size === 0) return alert("Select shipments first!");
     if (!confirm(`Delete ${selected.size} shipments?`)) return;
     try {
@@ -155,8 +162,8 @@ export default function Shipments() {
           <p className="mt-1 text-sm text-muted-foreground">Manage and track all your shipments in real-time.</p>
         </div>
         <div className="flex gap-2">
-          {selected.size > 0 && <Button type="button" variant="destructive" onClick={handleDeleteSelected} className="h-11">Delete ({selected.size})</Button>}
-          <Button type="button" onClick={() => setShowCreate(true)} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" />Create Shipment</Button>
+          {canDelete && selected.size > 0 && <Button type="button" variant="destructive" onClick={handleDeleteSelected} className="h-11">Delete ({selected.size})</Button>}
+          {canCreate && <Button type="button" onClick={() => setShowCreate(true)} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" />Create Shipment</Button>}
         </div>
       </div>
 
@@ -203,13 +210,12 @@ export default function Shipments() {
         </Card>
 
         <div className="space-y-5">
-          <QuickActions onCreate={() => setShowCreate(true)} />
+          {canCreate && <QuickActions onCreate={() => setShowCreate(true)} />}
           <RecentShipments items={shipments.slice(0, 5)} />
         </div>
       </div>
 
-      {/* Create Shipment Modal - REAL */}
-      {showCreate && (
+      {showCreate && canCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowCreate(false)}>
           <form onSubmit={handleCreate} onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 dark:bg-[#1E293B] space-y-4">
             <div className="flex justify-between items-center">
