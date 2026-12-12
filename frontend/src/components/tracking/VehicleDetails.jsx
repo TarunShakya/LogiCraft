@@ -52,7 +52,7 @@ const initials = driverName.split(" ").map((n) => n[0]).join("");
           <Row icon={Gauge} label="Current Speed"><span className="font-medium">{vehicle.speed} km/h</span></Row>
           <Row icon={Flag} label="Next Stop">
            <p className="font-medium">{vehicle.nextStop?.name || vehicle.destination || 'Mumbai'}</p>
-<p className="text-xs text-muted-foreground">ETA: {vehicle.nextStop?.eta || '—'}</p>
+           <p className="text-xs text-muted-foreground">ETA: {vehicle.nextStop?.eta || '—'}</p>
           </Row>
         </dl>
       </div>

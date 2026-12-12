@@ -5,6 +5,8 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Overview from "./pages/Overview";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
+import ForgotPassword from "@/pages/ForgotPassword";
+import ResetPassword from "@/pages/ResetPassword";
 import LiveTracking from "@/pages/LiveTracking";
 import Shipments from "@/pages/Shipments";
 import Vehicles from "@/pages/Vehicles";
@@ -15,18 +17,22 @@ import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
 import AIInsights from "./pages/AIInsights";
 import { SearchProvider } from "@/context/SearchContext";
+
 function App() {
   const [darkMode, setDarkMode] = useState(false);
   useEffect(() => {
     if (darkMode) document.documentElement.classList.add("dark");
     else document.documentElement.classList.remove("dark");
   }, [darkMode]);
+
   return (
     <BrowserRouter>
-
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Register />} />
+        {/* ✅ PUBLIC - Login ke bina khulenge */}
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route
           path="/*"
           element={
