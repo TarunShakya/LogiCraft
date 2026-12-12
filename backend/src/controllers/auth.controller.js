@@ -1,6 +1,8 @@
 import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
-import bcrypt from 'bcryptjs'; // Top pe add karo
+import bcrypt from 'bcryptjs';
+import crypto from "crypto";
+import { sendResetEmail } from "../utils/sendEmail.js";
 
 // @desc    Register new user
 // @route   POST /api/auth/register
@@ -143,7 +145,6 @@ export const getMe = async (req, res) => {
   });
 };
 
-
 export const getAllUsers = async (req, res) => {
   try {
     const users = await User.find().select('-password').sort({ createdAt: -1 });
@@ -198,5 +199,58 @@ export const updateMe = async (req, res) => {
   } catch (error) {
     console.error("Update me error:", error);
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ✅ POST /api/auth/forgot-password
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ success: false, message: "Email chahiye!" });
+
+    const user = await User.findOne({ email });
+    // ✅ Security: User mile ya na mile, same message - Taaki koi email guess na kare
+    if (!user) return res.json({ success: true, message: "Agar email registered hai toh reset link bhej diya hai." });
+
+    // ✅ Random Token + Expiry (1 ghanta)
+    const token = crypto.randomBytes(32).toString("hex");
+    user.resetPasswordToken = token;
+    user.resetPasswordExpires = Date.now() + 3600000;
+    await user.save();
+
+    const resetLink = `${process.env.FRONTEND_URL}/reset-password/${token}`;
+    await sendResetEmail(email, resetLink);
+
+    res.json({ success: true, message: "Reset link email pe bhej diya hai. Inbox / Spam check karo!" });
+  } catch (e) {
+    console.log("Forgot Password Error:", e.message);
+    res.status(500).json({ success: false, message: "Email bhejne me fail: " + e.message });
+  }
+};
+
+// ✅ POST /api/auth/reset-password/:token
+export const resetPassword = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { password } = req.body;
+    if (!password || password.length < 6) return res.status(400).json({ success: false, message: "Password kam se kam 6 character ka hona chahiye!" });
+
+    // ✅ Token + Expiry dono check
+    const user = await User.findOne({
+      resetPasswordToken: token,
+      resetPasswordExpires: { $gt: Date.now() },
+    });
+    if (!user) return res.status(400).json({ success: false, message: "Link invalid ya expire ho gaya hai. Dobara Forgot Password karo." });
+
+    // ✅ FIX: Plain password do, Model ka pre-save hook khud bcrypt se hash karega
+    // Pehle yahan bcrypt.hash() tha -> Double hash ho jata tha -> Login fail hota tha
+    user.password = password;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    res.json({ success: true, message: "Password reset ho gaya! Ab login karo." });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
   }
 };
