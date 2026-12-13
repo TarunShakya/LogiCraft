@@ -3,7 +3,6 @@ import { Truck, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { vehicleStats as mockStats } from "@/data/vehicles";
 import FilterSelect from "@/components/shipments/FilterSelect";
 import VehicleStats from "@/components/vehicles/VehicleStats";
 import VehicleCard from "@/components/vehicles/VehicleCard";
@@ -22,7 +21,6 @@ export default function Vehicles() {
   const canManage = user?.role === 'admin';
 
   const [vehicles, setVehicles] = useState([]);
-  const [vehicleStats, setVehicleStats] = useState(mockStats);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
@@ -30,7 +28,6 @@ export default function Vehicles() {
   const [location, setLocation] = useState("all");
   const [page, setPage] = useState(1);
 
-  // ✅ Add Vehicle Modal
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ vehicleNumber: "", type: "Truck", capacity: "", fuelType: "Diesel", locationCity: "" });
   const [adding, setAdding] = useState(false);
@@ -49,21 +46,30 @@ export default function Vehicles() {
         from: typeof v.location === 'object' ? (v.location.city || "Delhi") : (v.currentLocation || v.from || "Delhi"),
         driver: v.driver?.name || v.driverName || v.driver || "",
       }));
-      setVehicles(mapped.length > 0 ? mapped : []);
-      if (res.data.stats) setVehicleStats(res.data.stats);
+      setVehicles(mapped);
     } catch (err) {
       console.error("Vehicles fetch fail", err);
-      try {
-        const { vehicles: mockVehicles, vehicleStats } = await import("@/data/vehicles");
-        setVehicles(mockVehicles);
-        setVehicleStats(vehicleStats);
-      } catch {}
+      setVehicles([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => { fetchVehicles(); }, []);
+
+  // ✅ REAL STATS - Vehicles se calculate, Mock nahi!
+  const vehicleStats = useMemo(() => {
+    const total = vehicles.length;
+    const available = vehicles.filter(v => v.status === "available" || v.status === "idle" || v.status === "onroute").length;
+    const maintenance = vehicles.filter(v => v.status === "maintenance").length;
+    const out = vehicles.filter(v => v.status === "outofservice" || v.status === "inactive").length;
+    return [
+      { key: "total", label: "Total Vehicles", value: total, tone: "blue", delta: "", note: "Real fleet" },
+      { key: "available", label: "Available", value: available, tone: "green", delta: "", note: "Ready to go" },
+      { key: "maintenance", label: "In Maintenance", value: maintenance, tone: "orange", delta: "", note: "In workshop" },
+      { key: "out", label: "Out of Service", value: out, tone: "red", delta: "", note: "Not available" },
+    ];
+  }, [vehicles]);
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -125,7 +131,7 @@ export default function Vehicles() {
 
       <Card className="grid grid-cols-2 items-center gap-3 p-4 md:grid-cols-3 xl:grid-cols-[minmax(200px,1.6fr)_repeat(3,minmax(0,1fr))_auto]">
         <div className="relative col-span-2 md:col-span-3 xl:col-span-1">
-          <Search className="pointer-events-none absolute left-3 top- h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Search vehicles" value={query} onChange={(e) => reset(setQuery)(e.target.value)} placeholder="Search by registration number, model, driver..." className="h-10 pl-9" />
         </div>
         <FilterSelect label="Vehicle type" className={hideLabel} value={type} onChange={reset(setType)}>
@@ -155,10 +161,9 @@ export default function Vehicles() {
 
       <VehiclePagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
 
-      {/* ✅ Add Vehicle Modal */}
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowAdd(false)}>
-          <form onSubmit={handleAdd} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 dark:bg-[#1E293B] space-y-4">
+          <form onSubmit={handleAdd} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 dark:bg-slate-800 space-y-4">
             <div className="flex justify-between items-center">
               <h2 className="text-lg font-bold">Add Vehicle</h2>
               <button type="button" onClick={() => setShowAdd(false)}><X className="h-5 w-5" /></button>
