@@ -37,7 +37,9 @@ export default function NotificationBell() {
 
   useEffect(() => {
     load();
-    const socket = io("http://localhost:5000");
+    const socket = io(import.meta.env.VITE_API_URL?.replace("/api", "") || "https://logicraft-d1m1.onrender.com", {
+  transports: ["websocket", "polling"]
+});
     socket.on("notification:new", (notif) => {
       setNotifications(prev => [notif, ...prev].slice(0, 20));
       setUnread(prev => prev + 1);
