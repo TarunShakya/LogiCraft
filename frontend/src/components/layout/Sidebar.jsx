@@ -11,8 +11,7 @@ import {
   Sparkles, FileText, Clock
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { useAuth } from "@/context/AuthContext"; // ✅ NEW!
-
+import { useAuth } from "@/context/AuthContext";
 const menu = [
   { icon: LayoutDashboard, label: "Overview", path: "/overview" },
   { icon: MapPin, label: "Live Tracking", path: "/tracking" },
@@ -25,20 +24,11 @@ const menu = [
   { icon: Settings, label: "Settings", path: "/settings" },
   { label: "AI Insights", path: "/ai-insights", icon: Sparkles },
   { label: "Reports", path: "/reports", icon: FileText },
-  // ✅ NEW - Sirf Admin ko dikhega!
   { label: "Pending Approvals", path: "/admin-approvals", icon: Clock, adminOnly: true },
 ];
-
 export default function Sidebar({ open, setOpen }) {
   const location = useLocation();
-  const { user } = useAuth(); // ✅ NEW - Login wala kaun hai?
-
-  // ✅ NEW - Admin nahi hai toh Pending Approvals hata do!
-  const visibleMenu = menu.filter((item) => {
-    if (item.adminOnly && user?.role !== "admin") return false;
-    return true;
-  });
-
+  const { user } = useAuth();
   return (
     <>
       {open && (
@@ -62,7 +52,9 @@ export default function Sidebar({ open, setOpen }) {
           </div>
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {visibleMenu.map((item) => {
+          {menu.map((item) => {
+            // ✅ Sirf ye 1 line add ki hai - Admin nahi hai toh skip karo!
+            if (item.adminOnly && user?.role !== "admin") return null;
             const active =
               location.pathname === item.path ||
               (item.path === "/" && location.pathname === "/overview");

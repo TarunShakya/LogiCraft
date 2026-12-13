@@ -3,9 +3,9 @@ import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SectionCard from "./SectionCard";
 import Avatar from "./Avatar";
-import api from "@/api/api"; // <-- 1. ADD
+import api from "@/api/api";
 
-const ROLES = ["Admin", "Dispatcher", "Viewer"];
+const ROLES = ["Admin", "Dispatcher", "Driver", "Viewer"]; // ✅ Driver add kar diya!
 const INITIAL = [
   { id: 1, name: "Tarun Shakya", email: "tarun@gmail.com", role: "Admin" },
   { id: 2, name: "Neha Gupta", email: "neha@logicraft.in", role: "Dispatcher" },
@@ -14,14 +14,13 @@ const INITIAL = [
 ];
 
 export default function UsersSection() {
-  const [users, setUsers] = useState(INITIAL); // <-- 2. Mock se start
+  const [users, setUsers] = useState(INITIAL);
   const [loading, setLoading] = useState(true);
 
-  // <-- 3. Backend se fetch
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const res = await api.get("/auth/users"); // Ya /users, /auth/all
+        const res = await api.get("/auth/users");
         console.log("USERS API:", res.data);
         const rawData = res.data.data?.users || res.data.data || res.data.users || res.data || [];
         const dataArray = Array.isArray(rawData) ? rawData : [];
@@ -39,7 +38,6 @@ export default function UsersSection() {
         }
       } catch (err) {
         console.error("Users fetch fail - mock dikhega", err);
-        // Mock hi rahega - UI nahi tootega
       } finally {
         setLoading(false);
       }
@@ -48,10 +46,7 @@ export default function UsersSection() {
   }, []);
 
   const setRole = async (id, role) => {
-    // Optimistic update
     setUsers((u) => u.map((x) => (x.id === id ? { ...x, role } : x)));
-    
-    // Backend me bhi update karo
     try {
       await api.put(`/auth/users/${id}/role`, { role: role.toLowerCase() });
       console.log(`User ${id} role updated to ${role}`);
