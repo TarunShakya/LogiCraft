@@ -31,6 +31,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
         <Route path="/" element={<Register />} />
         {/* ✅ PUBLIC - Login ke bina khulenge */}
         <Route path="/forgot-password" element={<ForgotPassword />} />
