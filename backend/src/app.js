@@ -9,6 +9,7 @@ import analyticsRoutes from './routes/analytics.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
 import aiRoutes from './routes/ai.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
+import twoFactorRoutes from './routes/twoFactor.routes.js';
 const app = express();
 
 app.use(cors());
@@ -26,6 +27,7 @@ app.get('/api/health', (req, res) => {
 
 // Auth routes
 app.use('/api/auth', authRoutes);
+app.use("/api/auth", twoFactorRoutes);
 app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/shipments', shipmentRoutes);
 app.use('/api/warehouses', warehouseRoutes);
