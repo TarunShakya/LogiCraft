@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
-import { Plus, Search, Calendar, ChevronDown, X } from "lucide-react";
+import { Plus, Search, Calendar, ChevronDown, X, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,10 +14,43 @@ import { useAuth } from "../context/AuthContext";
 
 const STATUSES = [["intransit", "In Transit"], ["delivered", "Delivered"], ["delayed", "Delayed"], ["pending", "Pending"]];
 
+// ✅ INVOICE - Ek shipment ka GST Invoice banake PDF me kholega
+const downloadInvoice = (s) => {
+  if (!s) return;
+  const weight = Number(s.cargo?.weight || s.weight || 10);
+  const ratePerKg = 15;
+  const subtotal = weight * ratePerKg;
+  const gst = Math.round(subtotal * 0.18);
+  const total = subtotal + gst;
+  const invoiceNo = `INV-${new Date().getFullYear()}-${String(s.id || "0000").replace(/[^A-Z0-9]/gi, "").slice(-4)}`;
+  const date = s.createdAt ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : new Date().toLocaleDateString("en-IN");
+  const origin = typeof s.origin === "object" ? (s.origin?.city || s.origin?.address || "") : (s.origin || "");
+  const dest = typeof s.destination === "object" ? (s.destination?.city || s.destination?.address || "") : (s.destination || "");
+
+  const html = `
+  <html><head><title>Invoice ${invoiceNo}</title>
+  <style>body{font-family:Arial;padding:32px;color:#0F172A;max-width:700px;margin:auto}h1{color:#2563EB;margin:0}.top{display:flex;justify-content:space-between;border-bottom:2px solid #2563EB;padding-bottom:16px}.meta{margin:20px 0;display:flex;justify-content:space-between}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #E2E8F0;padding:10px;text-align:left;font-size:14px}th{background:#F1F5F9}.total{font-weight:bold}.right{text-align:right}.footer{margin-top:24px;font-size:12px;color:#64748B;text-align:center}</style>
+  </head><body>
+  <div class="top"><div><h1>LogiCraft</h1><p style="margin:4px 0;color:#64748B;">Logistics & Supply Chain<br/>Delhi, India • support@logicraft.com</p></div><div style="text-align:right;"><h2 style="margin:0;">TAX INVOICE</h2><p>Invoice No: <b>${invoiceNo}</b><br/>Date: ${date}<br/>Tracking ID: <b>${s.id || s.trackingId || ""}</b></p></div></div>
+  <div class="meta"><div><b>Billed To:</b><br/>${s.customerName || "Valued Customer"}<br/>${dest}<br/>Status: ${s.status || "pending"}</div><div><b>Shipment:</b><br/>${origin} → ${dest}<br/>ETA: ${s.eta && s.eta !== "—" ? new Date(s.eta).toLocaleDateString("en-IN") : "—"}</div></div>
+  <table><tr><th>Description</th><th>Weight</th><th>Rate</th><th class="right">Amount</th></tr>
+  <tr><td>Freight Charges - ${origin} to ${dest}<br/><span style="color:#64748B;font-size:12px;">Cargo: ${s.cargo?.type || s.description || "General Goods"}</span></td><td>${weight} kg</td><td>₹${ratePerKg}/kg</td><td class="right">₹${subtotal.toLocaleString("en-IN")}</td></tr>
+  <tr><td colspan="3" class="right">Subtotal</td><td class="right">₹${subtotal.toLocaleString("en-IN")}</td></tr>
+  <tr><td colspan="3" class="right">GST (18%)</td><td class="right">₹${gst.toLocaleString("en-IN")}</td></tr>
+  <tr><td colspan="3" class="right total">Total Amount</td><td class="right total">₹${total.toLocaleString("en-IN")}</td></tr></table>
+  <p><b>Amount in Words:</b> Rupees ${total.toLocaleString("en-IN")} Only</p>
+  <div class="footer">This is a computer generated invoice. Thank you for choosing LogiCraft!<br/>GSTIN: 07ABCDE1234F1Z5 • PAN: ABCDE1234F</div>
+  <script>window.onload = () => window.print();<\/script>
+  </body></html>`;
+
+  const w = window.open("", "_blank");
+  w.document.write(html);
+  w.document.close();
+};
+
 export default function Shipments() {
   const { user } = useAuth();
   const { globalQuery } = useGlobalSearch();
-  // RBAC: Sirf Admin + Dispatcher create kar sakte hain, Sirf Admin delete kar sakta hai
   const canCreate = user?.role === 'admin' || user?.role === 'dispatcher';
   const canDelete = user?.role === 'admin';
 
@@ -41,7 +74,6 @@ export default function Shipments() {
   const loadShipments = async () => {
     try {
       const res = await api.get("/shipments");
-      console.log("SHIPMENTS API:", res.data);
       const rawData = res.data.data?.shipments || res.data.data || res.data.shipments || res.data || [];
       const dataArray = Array.isArray(rawData) ? rawData : [];
       const mapped = dataArray.map((s) => ({
@@ -53,7 +85,6 @@ export default function Shipments() {
         eta: s.eta || s.estimatedDelivery || "—",
         createdAt: s.createdAt || s.updatedAt,
       }));
-      console.log("MAPPED:", mapped);
       setShipments(mapped);
       setAllShipments(mapped);
       setStats([
@@ -86,7 +117,6 @@ export default function Shipments() {
     setShipments(filteredByDate);
   }, [dateRange, allShipments]);
 
-  // ✅ Global search aane pe page 1 pe le jao
   useEffect(() => { setPage(1); }, [globalQuery]);
 
   const unique = (key) => [...new Set(shipments.map((s) => s[key]))].sort();
@@ -126,13 +156,11 @@ export default function Shipments() {
         description: form.description || "General goods",
         status: "pending",
       });
-      console.log("CREATED:", res.data);
       alert("Shipment created!");
       setShowCreate(false);
       setForm({ originCity: "", destCity: "", originAddress: "", destAddress: "", weight: "", description: "" });
       loadShipments();
     } catch (err) {
-      console.error("Create fail", err);
       alert(err.response?.data?.message || "Create failed!");
     } finally { setCreating(false); }
   };
@@ -152,6 +180,14 @@ export default function Shipments() {
     } catch (e) { alert("Delete failed: " + e.message); }
   };
 
+  // ✅ Selected ka Invoice download karo
+  const handleDownloadSelectedInvoice = () => {
+    if (selected.size === 0) return alert("Pehle shipment select karo!");
+    const firstId = [...selected][0];
+    const ship = shipments.find(s => s.id === firstId);
+    downloadInvoice(ship);
+  };
+
   if (loading) return <div className="p-6 text-center">Loading shipments...</div>;
 
   return (
@@ -162,6 +198,9 @@ export default function Shipments() {
           <p className="mt-1 text-sm text-muted-foreground">Manage and track all your shipments in real-time.</p>
         </div>
         <div className="flex gap-2">
+          {selected.size > 0 && (
+            <Button type="button" onClick={handleDownloadSelectedInvoice} className="h-11 gap-2 bg-[#16A34A] hover:bg-[#15803D]"><FileText className="h-4 w-4" />Invoice ({selected.size})</Button>
+          )}
           {canDelete && selected.size > 0 && <Button type="button" variant="destructive" onClick={handleDeleteSelected} className="h-11">Delete ({selected.size})</Button>}
           {canCreate && <Button type="button" onClick={() => setShowCreate(true)} className="h-11 w-full gap-2 rounded-lg sm:w-auto"><Plus className="h-4 w-4" />Create Shipment</Button>}
         </div>
@@ -204,7 +243,8 @@ export default function Shipments() {
             </div>
           </div>
           <div className="border-t">
-            <ShipmentsTable rows={rows} selected={selected} onToggle={toggle} onToggleAll={toggleAll} />
+            {/* ✅ Table ko bhi invoice function de diya - Har row me button aayega */}
+            <ShipmentsTable rows={rows} selected={selected} onToggle={toggle} onToggleAll={toggleAll} onInvoice={downloadInvoice} />
           </div>
           <Pagination page={page} pageSize={pageSize} total={filtered.length} onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
         </Card>

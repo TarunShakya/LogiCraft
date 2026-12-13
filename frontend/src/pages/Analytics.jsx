@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Calendar, ChevronDown } from "lucide-react";
+import { Calendar, ChevronDown, Download, FileText } from "lucide-react";
 import { kpis as mockKpis, deliveryTrend as mockTrend, fleet as mockFleet, topRoutes as mockRoutes, fuel as mockFuel } from "@/data/analytics";
 import KpiCards from "@/components/analytics/KpiCards";
 import DeliveryTrend from "@/components/analytics/DeliveryTrend";
@@ -132,6 +132,70 @@ export default function Analytics() {
 
   const rangeLabel = range === "all" ? "All Time" : `Last ${range} days`;
 
+  // ✅ EXPORT CSV - Filtered shipments Excel me download honge
+  const exportCSV = () => {
+    if (filtered.length === 0) return alert("Export karne ke liye koi data nahi hai!");
+    const headers = ["Tracking ID", "Origin", "Destination", "Status", "Date", "Weight", "Cargo Type"];
+    const rows = filtered.map(s => [
+      s.trackingId || s.shipmentNumber || s._id?.slice(-6) || "",
+      s.originCity || "",
+      s.destCity || "",
+      s.status || "",
+      s.date ? new Date(s.date).toLocaleDateString("en-IN") : "",
+      s.cargo?.weight || "",
+      s.cargo?.type || "",
+    ]);
+    const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `logicraft-analytics-${rangeLabel.replace(/\s/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ✅ EXPORT PDF - Nayi window me report khulegi, wahan se Print -> Save as PDF
+  const exportPDF = () => {
+    if (filtered.length === 0) return alert("Export karne ke liye koi data nahi hai!");
+    const total = filtered.length;
+    const delivered = filtered.filter(s => s.status === "delivered").length;
+    const pending = filtered.filter(s => s.status === "pending").length;
+    const onTime = total ? Math.round((delivered / total) * 100) : 0;
+
+    const rowsHtml = filtered.slice(0, 100).map(s => `
+      <tr>
+        <td>${s.trackingId || s.shipmentNumber || ""}</td>
+        <td>${s.originCity || ""}</td>
+        <td>${s.destCity || ""}</td>
+        <td>${s.status || ""}</td>
+        <td>${s.date ? new Date(s.date).toLocaleDateString("en-IN") : ""}</td>
+      </tr>`).join("");
+
+    const html = `
+      <html><head><title>LogiCraft Analytics Report</title>
+      <style>body{font-family:Arial;padding:24px;color:#0F172A}h1{color:#2563EB}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #E2E8F0;padding:8px;text-align:left;font-size:13px}th{background:#F1F5F9}.kpi{display:flex;gap:16px}.card{border:1px solid #E2E8F0;border-radius:12px;padding:16px;flex:1}.card b{font-size:24px}</style>
+      </head><body>
+      <h1>LogiCraft - Analytics Report</h1>
+      <p>Range: ${rangeLabel} • Generated: ${new Date().toLocaleString("en-IN")} • Total Shipments: ${total}</p>
+      <div class="kpi">
+        <div class="card"><div>Total Deliveries</div><b>${total}</b></div>
+        <div class="card"><div>Delivered</div><b>${delivered}</b></div>
+        <div class="card"><div>Pending</div><b>${pending}</b></div>
+        <div class="card"><div>On-Time Rate</div><b>${onTime}%</b></div>
+      </div>
+      <h3>Top Routes</h3>
+      <table><tr><th>Route</th><th>Deliveries</th><th>On-Time</th></tr>${topRoutes.map(r => `<tr><td>${r.Route}</td><td>${r.Deliveries}</td><td>${r["On-Time"]}</td></tr>`).join("")}</table>
+      <h3>Shipments (First 100)</h3>
+      <table><tr><th>Tracking ID</th><th>Origin</th><th>Destination</th><th>Status</th><th>Date</th></tr>${rowsHtml}</table>
+      <script>window.onload = () => window.print();<\/script>
+      </body></html>`;
+
+    const w = window.open("", "_blank");
+    w.document.write(html);
+    w.document.close();
+  };
+
   if (loading) return <div className="p-6 text-center">Loading analytics...</div>;
 
   return (
@@ -141,19 +205,28 @@ export default function Analytics() {
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Analytics</h1>
           <p className="mt-1 text-sm text-muted-foreground">Deliveries, fleet usage and fuel costs at a glance. • Showing {filtered.length} shipments • {rangeLabel}</p>
         </div>
-        <div className="relative">
-          <button type="button" onClick={() => setShowPicker(!showPicker)} className="flex h-11 w-full items-center gap-2 rounded-lg border bg-card px-3.5 text-sm sm:w-auto">
-            <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="flex-1 whitespace-nowrap text-left">{rangeLabel}</span>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        <div className="flex flex-wrap items-start gap-2">
+          {/* ✅ EXPORT BUTTONS */}
+          <button type="button" onClick={exportCSV} className="flex h-11 items-center gap-2 rounded-lg border bg-white px-3.5 text-sm font-medium hover:bg-[#F8FAFC] dark:bg-[#1E293B]">
+            <Download className="h-4 w-4" /> Export CSV
           </button>
-          {showPicker && (
-            <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border bg-card p-2 shadow-lg">
-              {RANGES.map(opt => (
-                <div key={opt.value} onClick={() => { setRange(opt.value); setShowPicker(false); }} className={`cursor-pointer rounded-lg px-3 py-2 text-sm hover:bg-muted ${range === opt.value ? "bg-primary/10 font-medium text-primary" : ""}`}>{opt.label}</div>
-              ))}
-            </div>
-          )}
+          <button type="button" onClick={exportPDF} className="flex h-11 items-center gap-2 rounded-lg bg-[#2563EB] px-3.5 text-sm font-medium text-white hover:bg-[#1D4ED8]">
+            <FileText className="h-4 w-4" /> Export PDF
+          </button>
+          <div className="relative">
+            <button type="button" onClick={() => setShowPicker(!showPicker)} className="flex h-11 w-full items-center gap-2 rounded-lg border bg-card px-3.5 text-sm sm:w-auto">
+              <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1 whitespace-nowrap text-left">{rangeLabel}</span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </button>
+            {showPicker && (
+              <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border bg-card p-2 shadow-lg">
+                {RANGES.map(opt => (
+                  <div key={opt.value} onClick={() => { setRange(opt.value); setShowPicker(false); }} className={`cursor-pointer rounded-lg px-3 py-2 text-sm hover:bg-muted ${range === opt.value ? "bg-primary/10 font-medium text-primary" : ""}`}>{opt.label}</div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
