@@ -17,6 +17,7 @@ import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
 import AIInsights from "./pages/AIInsights";
 import Reports from "./pages/Reports";
+import LogiAssistant from "./components/LogiAssistant";
 import { SearchProvider } from "@/context/SearchContext";
 
 function App() {
@@ -51,9 +52,11 @@ function App() {
                   <Route path="/analytics" element={<Analytics />} />
                   <Route path="/ai-insights" element={<AIInsights />} />
                   <Route path="/settings" element={<Settings />} />
-                  <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
+                  <Route path="/reports" element={<Reports />} />
                   <Route path="*" element={<Navigate to="/overview" replace />} />
                 </Routes>
+                {/* ✅ CHATBOT - Ab har protected page pe dikhega! */}
+                <LogiAssistant />
                 </SearchProvider>
               </Layout>
             </ProtectedRoute>

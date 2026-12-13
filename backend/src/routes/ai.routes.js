@@ -6,35 +6,56 @@ import Vehicle from '../models/Vehicle.js';
 const router = express.Router();
 router.use(protect);
 
-// POST /api/ai/chat - Logi Assistant
+// POST /api/ai/chat - Logi Assistant (Gemini + Real Data)
 router.post('/chat', async (req, res) => {
   try {
     const { message } = req.body;
     const msg = (message || '').toLowerCase();
 
+    // 1. REAL DATA nikalo - Database se!
     const total = await Shipment.countDocuments();
     const delivered = await Shipment.countDocuments({ status: 'delivered' });
     const inTransit = await Shipment.countDocuments({ status: { $in: ['in_transit', 'assigned', 'onroute', 'intransit'] } });
     const pending = await Shipment.countDocuments({ status: 'pending' });
     const vehicles = await Vehicle.countDocuments();
+    const recent = await Shipment.find().sort({ createdAt: -1 }).limit(15).lean();
+    const list = recent.map((s) => {
+      const o = typeof s.origin === "object" ? s.origin?.city : s.origin;
+      const d = typeof s.destination === "object" ? s.destination?.city : s.destination;
+      return `${s.trackingId || s._id} | ${o} -> ${d} | ${s.status}`;
+    }).join("\n");
 
-    let reply = '';
+    // 2. GEMINI ko data + sawal bhejo!
+    const prompt = `Tum LogiCraft ke smart assistant ho. Sirf neeche diye REAL DATA se jawab do, apne man se kuch mat banana. Hinglish me short aur simple jawab do.
 
-    if (msg.includes('eta') || msg.includes('kab') || msg.includes('pahuchega')) {
-      reply = `ETA ke liye mujhe origin aur destination batao - jaise "Delhi se Mumbai ETA?" Ya Smart ETA button se check karo!`;
-    } else if (msg.includes('kitne') || msg.includes('total') || msg.includes('shipment')) {
-      reply = `Abhi total ${total} shipments hain - ${delivered} delivered, ${inTransit} in transit, ${pending} pending. Total ${vehicles} vehicles hain.`;
-    } else if (msg.includes('deliver')) {
-      reply = `${delivered} shipments delivered ho chuke hain, ${inTransit} abhi raste me hain.`;
-    } else if (msg.includes('vehicle') || msg.includes('truck') || msg.includes('fleet')) {
-      reply = `Fleet me total ${vehicles} vehicles hain.`;
-    } else if (msg.includes('hello') || msg.includes('hi') || msg.includes('hey')) {
-      reply = `Hello! Main Logi Assistant hoon. Mujhse puchho - "Kitne shipments hain?", "Kitne delivered hain?"`;
-    } else {
-      reply = `Samajh gaya! Abhi main ye bata sakta hoon: Total shipments (${total}), Delivered (${delivered}), In Transit (${inTransit}), Vehicles (${vehicles}). Kya janana hai?`;
+REAL DATA:
+- Total Shipments: ${total}
+- Delivered: ${delivered}
+- In Transit: ${inTransit}
+- Pending: ${pending}
+- Total Vehicles: ${vehicles}
+
+Recent Shipments:
+${list}
+
+User ka sawal: ${message}`;
+
+    // Agar GEMINI_API_KEY nahi hai toh purana wala fixed jawab de do - App crash nahi hogi!
+    if (!process.env.GEMINI_API_KEY) {
+      let reply = `Abhi total ${total} shipments hain - ${delivered} delivered, ${inTransit} in transit, ${pending} pending. Total ${vehicles} vehicles hain.`;
+      if (msg.includes('hello') || msg.includes('hi')) reply = `Hello! Main Logi Assistant hoon. Mujhse puchho - "Kitne shipments hain?", "Kitne delivered hain?"`;
+      return res.json({ success: true, reply, data: { reply } });
     }
 
-    res.json({ success: true, data: { reply } });
+    const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    });
+    const geminiData = await geminiRes.json();
+    const reply = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || `Abhi total ${total} shipments hain - ${delivered} delivered, ${inTransit} in transit, ${pending} pending.`;
+
+    res.json({ success: true, reply, data: { reply } });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -84,15 +105,10 @@ router.post('/eta', async (req, res) => {
   }
 });
 
-
 // POST /api/ai/optimize-route - Route Optimization
 router.post('/optimize-route', async (req, res) => {
   try {
     const { origin, destinations } = req.body;
-    // destinations = ["Mumbai", "Pune", "Nashik"]
-
-    // Simple Logic: Sabse paas wala pehle - Nearest First
-    // Real me yahan Google Maps / Distance Matrix API lagta hai
     const optimized = [...(destinations || [])].sort();
 
     res.json({
@@ -115,8 +131,6 @@ router.post('/optimize-route', async (req, res) => {
 router.post('/smart-dispatch', async (req, res) => {
   try {
     const { shipmentId } = req.body;
-
-    // Sabse paas + Free vehicle dhoondo
     const vehicles = await Vehicle.find({ status: { $in: ['available', 'idle'] } }).limit(5);
     const shipments = await Shipment.countDocuments({ status: 'pending' });
 
@@ -149,7 +163,6 @@ router.get('/forecast', async (req, res) => {
       createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
     });
 
-    // Simple Forecast: Last 7 days ka average * 7 = Next week
     const dailyAvg = Math.ceil(last7Days / 7) || 5;
     const nextWeekPrediction = dailyAvg * 7;
     const growth = total > 0 ? Math.round(((nextWeekPrediction - last7Days) / last7Days) * 100) : 10;
