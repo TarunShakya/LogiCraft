@@ -53,7 +53,6 @@ export default function Sidebar({ open, setOpen }) {
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {menu.map((item) => {
-            // ✅ Sirf ye 1 line add ki hai - Admin nahi hai toh skip karo!
             if (item.adminOnly && user?.role !== "admin") return null;
             const active =
               location.pathname === item.path ||
