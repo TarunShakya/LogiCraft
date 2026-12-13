@@ -77,7 +77,9 @@ export default function AIInsights() {
     setChatLoading(true);
     try {
       const res = await api.post("/ai/chat", { message: userMsg });
-      setChatHistory(prev => [...prev, { from: "bot", text: res.data.data.reply }]);
+      // ✅ FIX: Gemini wala naya format (res.data.reply) + purana format (res.data.data.reply) - Dono chalenge!
+      const reply = res.data.reply || res.data.data?.reply || "Samajh nahi aaya, phir se puchho!";
+      setChatHistory(prev => [...prev, { from: "bot", text: reply }]);
     } catch (e) {
       setChatHistory(prev => [...prev, { from: "bot", text: "Backend se connect nahi ho raha - " + (e.response?.data?.message || e.message) }]);
     }
@@ -178,7 +180,7 @@ export default function AIInsights() {
               </>
             ) : (
               <>
-                <div className="h- overflow-y-auto space-y-2 rounded-lg border p-3 bg-[#F8FAFC]">
+                <div className="h-64 overflow-y-auto space-y-2 rounded-lg border p-3 bg-[#F8FAFC]">
                   {chatHistory.map((m, i) => (
                     <div key={i} className={`rounded-lg p-2 text-sm max-w-[85%] ${m.from === "user" ? "bg-[#2563EB] text-white ml-auto" : "bg-white border"}`}>{m.text}</div>
                   ))}
