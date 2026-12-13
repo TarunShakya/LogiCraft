@@ -38,15 +38,15 @@ export default function Sidebar({ open, setOpen }) {
         />
       )}
       <aside
-        className={`fixed left-0 top-0 h-screen w- bg-[#0F172A] text-white flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed left-0 top-0 h-screen w-60 bg-slate-900 text-white flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="p-4 flex items-center gap-2 border-b border-[#1E293B] shrink-0">
-          <div className="w-8 h-8 bg-[#2563EB] rounded-lg flex items-center justify-center">
+        <div className="p-4 flex items-center gap-2 border-b border-slate-800 shrink-0">
+          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
             <Truck className="w-5 h-5" />
           </div>
           <div>
             <div className="font-bold text-sm">LogiCraft</div>
-            <div className="text- text-[#94A3B8]">
+            <div className="text-xs text-slate-400">
               Logistics & Fleet Management
             </div>
           </div>
@@ -62,7 +62,7 @@ export default function Sidebar({ open, setOpen }) {
                 key={item.label}
                 to={item.path}
                 onClick={() => setOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-[#2563EB] text-white" : "text-[#94A3B8] hover:bg-[#1E293B] hover:text-white"}`}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-blue-600 text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
               >
                 <item.icon className="w-5 h-5 shrink-0" />
                 {item.label}
@@ -71,8 +71,8 @@ export default function Sidebar({ open, setOpen }) {
           })}
         </nav>
         <div className="p-3 shrink-0">
-          <div className="bg-[#1E293B] rounded-lg px-3 py-2 flex items-center gap-2 text-xs text-[#94A3B8] border border-[#334155]">
-            <span className="w-2 h-2 bg-[#16A34A] rounded-full animate-pulse"></span>
+          <div className="bg-slate-800 rounded-lg px-3 py-2 flex items-center gap-2 text-xs text-slate-400 border border-slate-700">
+            <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
             System Online
           </div>
         </div>
