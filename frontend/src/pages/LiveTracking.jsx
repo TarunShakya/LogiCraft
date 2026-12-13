@@ -108,7 +108,9 @@ export default function LiveTracking() {
   }, []);
 
   useEffect(() => {
-    const socket = io("http://localhost:5000");
+    const socket = io(import.meta.env.VITE_API_URL?.replace("/api", "") || "https://logicraft-d1m1.onrender.com", {
+  transports: ["websocket", "polling"]
+});
     socket.on("connect", () => setConnected(true));
     socket.on("disconnect", () => setConnected(false));
     socket.on("shipment:created", (newShipment) => {
