@@ -26,9 +26,19 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "dispatcher", "driver"],
-      default: "dispatcher",
+      enum: ["admin", "dispatcher", "driver", "viewer"],
+      required: [true, "Role select karo!"],
+      // ✅ default HATA DIYA - Koi Default Nahi!
     },
+    // ✅ NEW - Admin Approval!
+    isApproved: { type: Boolean, default: false },
+    status: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    approvedAt: { type: Date },
     notifications: {
       delays: { type: Boolean, default: true },
       delivered: { type: Boolean, default: true },

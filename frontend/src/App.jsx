@@ -17,6 +17,7 @@ import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
 import AIInsights from "./pages/AIInsights";
 import Reports from "./pages/Reports";
+import AdminApprovals from "@/pages/AdminApprovals"; // ✅ NEW - Import!
 import LogiAssistant from "./components/LogiAssistant";
 import { SearchProvider } from "@/context/SearchContext";
 
@@ -44,6 +45,7 @@ function App() {
                 <SearchProvider>
                 <Routes>
                   <Route path="/overview" element={<Overview />} />
+                  <Route path="/admin-approvals" element={<AdminApprovals />} /> {/* ✅ NEW - Route! */}
                   <Route path="/tracking" element={<LiveTracking />} />
                   <Route path="/shipments" element={<Shipments />} />
                   <Route path="/vehicles" element={<Vehicles />} />

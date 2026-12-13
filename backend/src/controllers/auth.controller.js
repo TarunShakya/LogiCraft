@@ -6,12 +6,11 @@ import { sendResetEmail } from "../utils/sendEmail.js";
 
 // @desc    Register new user
 // @route   POST /api/auth/register
-// @access  Public (but first admin creation logic can be added)
+// @access  Public
 export const register = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
 
-    // Basic validation
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
@@ -19,7 +18,15 @@ export const register = async (req, res) => {
       });
     }
 
-    // Check if user already exists
+    // ✅ NEW - Role Choice - Koi Default Nahi!
+    const allowedRoles = ['dispatcher', 'driver', 'viewer'];
+    if (!role || !allowedRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Role select karo - Dispatcher / Driver / User!'
+      });
+    }
+
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({
@@ -28,30 +35,27 @@ export const register = async (req, res) => {
       });
     }
   
-    const allowedRoles = ['driver', 'dispatcher'];
-    const safeRole = allowedRoles.includes(role) ? role : 'dispatcher';
-    // Create user
+    // ✅ NEW - Pending me jayega, Token nahi milega!
     const user = await User.create({
       name,
       email,
       password,
-      role: safeRole 
+      role,
+      isApproved: false,
+      status: "pending",
     });
-
-    // Generate token
-    const token = generateToken(user._id, user.role);
 
     res.status(201).json({
       success: true,
-      message: 'User registered successfully',
+      message: '✅ Register ho gaya! Admin ke Approval ka wait karo, phir Login kar paoge!',
       data: {
         user: {
           id: user._id,
           name: user.name,
           email: user.email,
-          role: user.role
+          role: user.role,
+          status: user.status,
         },
-        token
       }
     });
   } catch (error) {
@@ -77,7 +81,6 @@ export const login = async (req, res) => {
       });
     }
 
-    // Find user with password (select: false ki wajah se +password lagana pada)
     const user = await User.findOne({ email }).select('+password');
 
     if (!user) {
@@ -94,12 +97,26 @@ export const login = async (req, res) => {
       });
     }
 
-    // Check password
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
         message: 'Invalid credentials'
+      });
+    }
+
+    // ✅ NEW - Admin Approval Check!
+    if (user.status === "rejected") {
+      return res.status(403).json({
+        success: false,
+        message: '❌ Admin ne tumhara Account Reject kar diya hai!'
+      });
+    }
+
+    if (!user.isApproved || user.status === "pending") {
+      return res.status(403).json({
+        success: false,
+        message: '⏳ Admin approval pending hai! Admin Approve karega tabhi Login hoga.'
       });
     }
 
@@ -149,6 +166,46 @@ export const getAllUsers = async (req, res) => {
   try {
     const users = await User.find().select('-password').sort({ createdAt: -1 });
     res.status(200).json({ success: true, count: users.length, data: { users } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ✅ NEW - Pending Users - Sirf Admin ke liye!
+export const getPendingUsers = async (req, res) => {
+  try {
+    const users = await User.find({ status: "pending" }).select('-password').sort({ createdAt: -1 });
+    res.status(200).json({ success: true, count: users.length, data: users });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ✅ NEW - Approve User - Sirf Admin!
+export const approveUser = async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { isApproved: true, status: "approved", approvedBy: req.user._id, approvedAt: new Date() },
+      { new: true }
+    ).select('-password');
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    res.status(200).json({ success: true, message: '✅ User Approved!', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ✅ NEW - Reject User - Sirf Admin!
+export const rejectUser = async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { isApproved: false, status: "rejected" },
+      { new: true }
+    ).select('-password');
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    res.status(200).json({ success: true, message: '❌ User Rejected!', data: user });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -209,10 +266,8 @@ export const forgotPassword = async (req, res) => {
     if (!email) return res.status(400).json({ success: false, message: "Email chahiye!" });
 
     const user = await User.findOne({ email });
-    // ✅ Security: User mile ya na mile, same message - Taaki koi email guess na kare
     if (!user) return res.json({ success: true, message: "Agar email registered hai toh reset link bhej diya hai." });
 
-    // ✅ Random Token + Expiry (1 ghanta)
     const token = crypto.randomBytes(32).toString("hex");
     user.resetPasswordToken = token;
     user.resetPasswordExpires = Date.now() + 3600000;
@@ -235,15 +290,12 @@ export const resetPassword = async (req, res) => {
     const { password } = req.body;
     if (!password || password.length < 6) return res.status(400).json({ success: false, message: "Password kam se kam 6 character ka hona chahiye!" });
 
-    // ✅ Token + Expiry dono check
     const user = await User.findOne({
       resetPasswordToken: token,
       resetPasswordExpires: { $gt: Date.now() },
     });
     if (!user) return res.status(400).json({ success: false, message: "Link invalid ya expire ho gaya hai. Dobara Forgot Password karo." });
 
-    // ✅ FIX: Plain password do, Model ka pre-save hook khud bcrypt se hash karega
-    // Pehle yahan bcrypt.hash() tha -> Double hash ho jata tha -> Login fail hota tha
     user.password = password;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
