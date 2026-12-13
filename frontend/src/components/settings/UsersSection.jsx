@@ -21,7 +21,6 @@ export default function UsersSection() {
     const fetchUsers = async () => {
       try {
         const res = await api.get("/auth/users");
-        console.log("USERS API:", res.data);
         const rawData = res.data.data?.users || res.data.data || res.data.users || res.data || [];
         const dataArray = Array.isArray(rawData) ? rawData : [];
         
@@ -33,7 +32,6 @@ export default function UsersSection() {
             email: u.email || "",
             role: u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1) : "Viewer",
           }));
-          console.log("MAPPED USERS:", mapped);
           setUsers(mapped);
         }
       } catch (err) {
