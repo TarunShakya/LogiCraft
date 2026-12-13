@@ -8,7 +8,7 @@ import connectDB from './config/db.js';
 dotenv.config();
 
 const PORT = process.env.PORT || 5000;
-// MongoDB connect
+// 【entity-MongoDB¦canonical_name=MongoDB】 connect
 await connectDB();
 
 // ✅ REDIS - Upstash + Docker + Local - Teenon chalega!
@@ -20,15 +20,24 @@ if (process.env.REDIS_URL) {
     socket: {
       // Upstash (rediss://) ke liye TLS chahiye!
       tls: process.env.REDIS_URL.startsWith("rediss://") ? true : false,
-      reconnectStrategy: false,
+      keepAlive: 10000, // ✅ NEW - Har 10 sec me "Hello" bolte raho, Upstash connection na kaate!
+      reconnectStrategy: (retries) => {
+        if (retries > 5) return false; // 5 baar try karo, phir chhod do!
+        return Math.min(retries * 100, 3000); // Thoda ruk ke phir try karo!
+      },
       connectTimeout: 5000
     }
   });
 
-  redisClient.on("error", (err) => console.log("Redis Error Full:", err));
+  // ✅ Socket closed wala Error mat dikhao - Ye Upstash ka normal hai!
+  redisClient.on("error", (err) => {
+    if (err.message && err.message.includes("Socket closed")) return;
+    console.log("Redis Error:", err.message);
+  });
   redisClient.on("connect", () => console.log("✅ Redis Connected!"));
+  redisClient.on("reconnecting", () => console.log("🔄 Redis Reconnecting..."));
 
-  // Await mat karo - Background me connect hone do, Server ko mat roko!
+  // Await mat karo - Background me connect hone do!
   redisClient.connect().catch((e) => {
     console.log("Redis nahi chala, bina Redis ke chalega:", e.message);
   });
