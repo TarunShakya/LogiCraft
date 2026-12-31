@@ -3,6 +3,7 @@ dotenv.config();
 
 import app from './app.js';
 import { createServer } from "http";
+import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import { createClient } from "redis";
 import connectDB from './config/db.js';
@@ -63,8 +64,26 @@ const io = new Server(httpServer, {
 
 app.set("io", io);
 
+// ✅ Socket pe login check - bina token wala bahar
+io.use((socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error("No token"));
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    socket.user = decoded;
+    next();
+  } catch (e) {
+    return next(new Error("Invalid token"));
+  }
+});
+
 io.on("connection", (socket) => {
-  console.log("🟢 User connected:", socket.id);
+  console.log("🟢 User connected:", socket.id, socket.user?.role);
+
+  socket.join(`user:${socket.user.id}`);
+  socket.join(`role:${socket.user.role}`);
+
   socket.on("disconnect", () => console.log("🔴 User disconnected:", socket.id));
 });
 
