@@ -1,14 +1,14 @@
 import dotenv from 'dotenv';
+dotenv.config();
+
 import app from './app.js';
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { createClient } from "redis";
-
 import connectDB from './config/db.js';
-dotenv.config();
 
 const PORT = process.env.PORT || 5000;
-// 【entity-MongoDB¦canonical_name=MongoDB】 connect
+// MongoDB connect
 await connectDB();
 
 // ✅ REDIS - Upstash + Docker + Local - Teenon chalega!
@@ -42,7 +42,7 @@ if (process.env.REDIS_URL) {
     console.log("Redis nahi chala, bina Redis ke chalega:", e.message);
   });
 } else {
-  console.log("⚠️ REDIS_URL nahi hai, bina Redis ke chalega!");
+  console.log("⚠ REDIS_URL nahi hai, bina Redis ke chalega!");
 }
 
 // Taaki routes me bhi Redis use kar sako
@@ -51,8 +51,13 @@ app.set("redis", redisClient);
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: {
-    origin: ["http://localhost:5173", "http://localhost:3000", "https://logicraft-d1m1.onrender.com", "https://logicraft.vercel.app"],
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"]
+    origin: [
+      "http://localhost:5173",
+      "http://localhost:3000",
+      "https://logi-craft-ten.vercel.app"
+    ],
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
+    credentials: true
   }
 });
 
