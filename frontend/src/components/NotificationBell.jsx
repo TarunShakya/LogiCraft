@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { io } from "socket.io-client";
+import { getSocket } from "@/socket";
 import { Bell, Package, Truck, Sparkles, CheckCheck, X } from "lucide-react";
 import api from "@/api/api";
 import { useNavigate } from "react-router-dom";
@@ -37,14 +37,12 @@ export default function NotificationBell() {
 
   useEffect(() => {
     load();
-    const socket = io(import.meta.env.VITE_API_URL?.replace("/api", "") || "https://logicraft-d1m1.onrender.com", {
-  transports: ["websocket", "polling"]
-});
+       const socket = getSocket();
     socket.on("notification:new", (notif) => {
       setNotifications(prev => [notif, ...prev].slice(0, 20));
       setUnread(prev => prev + 1);
     });
-    return () => socket.disconnect();
+    return () => socket.off("notification:new");
   }, []);
 
   useEffect(() => {
