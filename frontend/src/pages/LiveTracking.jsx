@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { MapPin, Calendar, ChevronDown } from "lucide-react";
-import { io } from "socket.io-client";
+import { getSocket } from "@/socket";
 import api from "@/api/api";
 import FleetMap from "@/components/tracking/FleetMap";
 import LiveVehicles from "@/components/tracking/LiveVehicles";
@@ -108,9 +108,7 @@ export default function LiveTracking() {
   }, []);
 
   useEffect(() => {
-    const socket = io(import.meta.env.VITE_API_URL?.replace("/api", "") || "https://logicraft-d1m1.onrender.com", {
-  transports: ["websocket", "polling"]
-});
+       const socket = getSocket();
     socket.on("connect", () => setConnected(true));
     socket.on("disconnect", () => setConnected(false));
     socket.on("shipment:created", (newShipment) => {
@@ -134,7 +132,12 @@ export default function LiveTracking() {
         time: "Just now",
       }, ...prev].slice(0, 5));
     });
-    return () => socket.disconnect();
+     return () => {
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("shipment:created");
+      socket.off("shipment:update");
+    };
   }, []);
 
   useEffect(() => {
