@@ -26,7 +26,6 @@ export default function Login() {
         email: data.email,
         password: data.password
       });
-      console.log("LOGIN SUCCESS:", res.data); // Console me dekho kya aaya
       login(res.data); // token + user localStorage me save
       navigate("/overview"); // Dashboard pe le jao
     } catch (err) {
